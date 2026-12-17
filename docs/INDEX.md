@@ -5,7 +5,7 @@ Product intent lives in `design/` (owner-owned).
 
 | Doc | Read when |
 |---|---|
-| [workflow.md](workflow.md) | Picking up an issue, branching, opening a PR, using subagents, working in a cloud session |
+| [workflow.md](workflow.md) | Picking up an issue, branching, opening and merging a PR, using subagents, working in a cloud session |
 | [account-move.md](account-move.md) | Committing, naming things, merging PRs (identity rules), or moving the repo to another account |
 | [dev.md](dev.md) | Building, running, testing, toolchain setup |
 | [architecture.md](architecture.md) | Before any code change: planned modules, the contract, which areas block which |

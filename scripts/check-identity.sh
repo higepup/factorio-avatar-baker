@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Lists every identity in git history and searches history + files for personal strings.
+# Fails (exit 1) when any commit on any ref is authored or committed by someone other than
+# the neutral identity, or when a personal string appears in history or files.
 #
 # Patterns come from .identity-patterns (gitignored, one per line) or from arguments,
 # so the strings being hidden are never committed themselves.
@@ -9,22 +10,35 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+neutral='factorio-avatar-baker <dev@factorio-avatar-baker.invalid>'
+
 patterns=("$@")
 if [ ${#patterns[@]} -eq 0 ] && [ -f .identity-patterns ]; then
   mapfile -t patterns < <(grep -v '^\s*\(#\|$\)' .identity-patterns)
 fi
 
-echo "== Authors and committers in history (all branches)"
+found=0
+
+echo "== Authors and committers in history (all refs)"
 git log --all --format='%an <%ae>%n%cn <%ce>' | sort | uniq -c | sort -rn
 
-[ ${#patterns[@]} -eq 0 ] && { echo; echo "(no patterns: create .identity-patterns to search contents)"; exit 0; }
+# awk instead of grep -iF: Git Bash's grep aborts on -iF.
+bad=$(git log --all --format='%h author: %an <%ae>%n%h committer: %cn <%ce>' \
+        | N="$neutral" awk '{ id = $0; sub(/^[^ ]+ [a-z]+: /, "", id); if (id != ENVIRON["N"]) print }')
+if [ -n "$bad" ]; then
+  found=1
+  echo; echo "== Commits not made as the neutral identity ($neutral):"
+  echo "$bad"
+fi
 
-found=0
+if [ ${#patterns[@]} -eq 0 ]; then
+  echo; echo "(no patterns: create .identity-patterns to search contents)"
+fi
+
 for p in "${patterns[@]}"; do
-  echo; echo "== '$p'"
-  # awk instead of grep -iF: Git Bash's grep aborts on -iF.
+  echo; echo "== pattern ${#p} chars"
   hits=$(git log --all --format='%h %an <%ae> | %cn <%ce>' \
-          | awk -v p="$p" 'index(tolower($0), tolower(p))')
+          | P="$p" awk 'index(tolower($0), tolower(ENVIRON["P"]))')
   msg=$(git log --all -i --grep="$p" -F --format='%h message: %s')
   files=$(git grep -I -i -l -F -- "$p" $(git rev-list --all) 2>/dev/null | cut -d: -f2- | sort -u)
   [ -n "$hits$msg$files" ] && found=1
@@ -34,4 +48,6 @@ for p in "${patterns[@]}"; do
   [ -z "$hits$msg$files" ] && echo "clean"
 done
 
+echo
+if [ $found -eq 0 ]; then echo "OK: identity check passed"; else echo "FAIL: identity check found problems"; fi
 exit $found
