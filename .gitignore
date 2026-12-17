@@ -1,0 +1,15 @@
+# Stack
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.zip
+*.blend1
+render_tmp/
+# Test avatars and clips: often not ours to share
+/local/
+
+# Strings hidden by scripts/check-identity.sh - never commit
+.identity-patterns

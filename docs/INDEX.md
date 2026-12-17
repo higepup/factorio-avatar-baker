@@ -1,0 +1,18 @@
+# Technical docs index
+
+Agent-maintained. One line per doc; open only what the task needs.
+Product intent lives in `design/` (owner-owned).
+
+| Doc | Read when |
+|---|---|
+| [workflow.md](workflow.md) | Picking up an issue, branching, opening a PR, using subagents, working in a cloud session |
+| [account-move.md](account-move.md) | Committing, naming things, merging PRs (identity rules), or moving the repo to another account |
+| [dev.md](dev.md) | Building, running, testing, toolchain setup |
+| [architecture.md](architecture.md) | Before any code change: planned modules, the contract, which areas block which |
+| [roadmap.md](roadmap.md) | Picking the next work; milestones and issue drafts |
+| [factorio.md](factorio.md) | Writing Lua, info.json, locale, sheet layout; skins-factored API; vanilla frame counts |
+| [blender-platform.md](blender-platform.md) | Manifest, review rules, background workers, API differences 4.5–5.1, EEVEE vs Cycles |
+| [bone-mapping.md](bone-mapping.md) | Bone detection, naming schemes, retargeting maths |
+| [avatar-sources.md](avatar-sources.md) | Importing avatars, materials/look, clip licences |
+| [prototype-lessons.md](prototype-lessons.md) | Render speed numbers and mistakes the prototype already made |
+| [decisions/](decisions/README.md) | Before changing a library or approach; when making a new technical choice |

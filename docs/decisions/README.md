@@ -1,0 +1,21 @@
+# Decisions
+
+Short records of technical choices, so they aren't re-argued or silently reversed.
+File name: `NNNN-short-title.md`. Keep each under ~20 lines:
+
+```
+# NNNN Title
+Status: accepted | superseded by NNNN
+Context: what forced a choice
+Decision: what we chose
+Consequences: what this makes easy / hard
+```
+
+| # | Decision |
+|---|---|
+| [0001](0001-blender-extension.md) | A Blender extension, not a standalone app |
+| [0002](0002-blender-4-5-minimum.md) | Minimum Blender 4.5 LTS |
+| [0003](0003-fixed-lua-contract.md) | Generated Lua depends only on the contract (stable mod version) |
+| [0004](0004-pure-python-no-wheels.md) | Pure Python, no bundled wheels |
+| [0005](0005-licence-gpl.md) | GPL-3.0-or-later code, CC0 assets only |
+| [0006](0006-world-space-retarget.md) | Own world-space retargeting |

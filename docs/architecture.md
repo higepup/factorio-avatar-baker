@@ -1,0 +1,83 @@
+# Architecture (planned)
+
+Nothing is implemented yet. This is the target layout, derived from a working single-file
+prototype ([prototype-lessons.md](prototype-lessons.md)).
+
+## Pipeline
+
+```
+avatar in Blender
+  → rig:     pick armature, map bones to the humanoid set, find textures
+  → motion:  per Factorio animation, an action (built-in poses or retargeted clip)
+  → render:  for tier × animation × direction × frame: apply outfit, pose, render colour + shadow
+  → output:  pack frames into sheets, write Lua / info.json / locale, zip
+  → ui:      panel, presets, progress
+```
+
+## Areas and what blocks what
+
+Issues carry one `area:` label. Different areas can be built in parallel; the same area
+touches the same files, so it goes one issue at a time.
+
+```
+contract ──► rig ──► motion ─┐
+   │                         ├──► ui
+   ├──────► render ──────────┤
+   └──────► output ──────────┘
+```
+
+| Area | Package (planned) | Needs Blender? | Blocked by |
+|---|---|---|---|
+| contract | `contract/` | no | nothing |
+| rig | `rig/` | yes | contract (humanoid bone list) |
+| motion | `motion/` | yes | contract; rig's mapping *format* only |
+| render | `render/` | yes | contract (camera, crop, frame table) |
+| output | `output/` | no (numpy only) | contract (sheet layout) |
+| ui | `ui/` | yes | the features it shows |
+
+## Planned layout
+
+```
+blender_manifest.toml
+__init__.py            register/unregister only
+contract/              pure data: animations, tiers, crop boxes, humanoid bones, constants
+  animations.py        frames, directions, speed, prop, loop/once per Factorio animation
+  humanoid.py          VRM 1.0 humanoid bone set (required/optional)
+  layout.py            sheet layout maths (files, lines_per_file, ≤ 8192 px)
+rig/
+  detect.py            name tables (VRM add-on data, Mixamo, MMD, CATS, Rigify, Biped,
+                       Unreal, Daz) + topology fallback → {humanoid bone: armature bone}
+  textures.py          find base-colour textures by name in a folder
+motion/
+  poses.py             built-in procedural poses in humanoid terms (not bone names)
+  retarget.py          clip → action via world-space rest-relative rotations
+  sample.py            action → N evenly spaced sample times (loop / once)
+render/
+  scene.py             Factorio scene, camera, sun, shadow plane, props on the hand
+  look.py              outfit save/apply; "clean toon" material normalisation
+  passes.py            colour pass, shadow pass, engine shims (EEVEE/Cycles)
+  workers.py           background Blender processes, job files, resume, progress file
+output/
+  sheets.py            pack frames, shadow mask/despeckle, stand-in sheets (numpy + PNG writer)
+  png.py               minimal PNG read/write (zlib + numpy), no Pillow
+  mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale, zip
+ui/
+  panel.py, operators.py, props.py
+tests/                 pytest for contract/ and output/ (no Blender); headless Blender tests later
+```
+
+## The contract
+
+Everything that ends up in the generated Lua comes only from `contract/` (frame counts,
+directions, crop boxes, scale, shifts, file layout). Rendering and clips never change it.
+That's what keeps the mod version stable across re-renders
+([decision 0003](decisions/0003-fixed-lua-contract.md)).
+
+## Worker model
+
+The UI saves the working copy, then starts N background Blenders
+(`bpy.app.binary_path -b <copy>.blend --python-expr "import <package>.render.workers ..."`)
+with `--addons <__package__>` so the extension package imports in the child. Each worker
+renders its share of (tier, animation, direction) units and writes frames to a temp folder
+under the output folder; the parent polls, writes a progress file, then packs sheets.
+Liveness is tracked with `Popen.poll()` (no ctypes). See [blender-platform.md](blender-platform.md).

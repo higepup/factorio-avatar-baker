@@ -1,0 +1,30 @@
+name: Feature
+description: Something a user should be able to do
+labels: ["type: feature", "status: needs-design"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What the user wants to do
+      description: From the user's side, no implementation details.
+    validations:
+      required: true
+  - type: input
+    id: design
+    attributes:
+      label: Design doc
+      description: Link to the file in design/features/ if there is one.
+      placeholder: design/features/example.md
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Observable outcomes. Agents use this as the acceptance check.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / open questions

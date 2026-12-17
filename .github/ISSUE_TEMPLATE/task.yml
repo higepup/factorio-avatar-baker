@@ -1,0 +1,18 @@
+name: Task
+description: Technical work (refactor, tooling, research, docs)
+labels: ["type: task"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
