@@ -27,11 +27,14 @@ mech armor take-off, hover and landing. Use nice clips without animating by hand
 - The gun and pickaxe stay in the right hand whatever the clip does.
 - The repo never contains Mixamo files ([docs/avatar-sources.md](../../docs/avatar-sources.md)).
 
+## Decided
+
+- Frame counts match vanilla: 22 frames for idle, idle with gun, running and running with
+  gun; 26 for mining.
+- Running with a gun on the ground tiers uses vanilla's 18 directions + flipped shadow; the
+  mech tier keeps 40.
+
 ## Open questions
 
-- Frame counts: keep the prototype's 16 frames, or match vanilla (22 frames, mining 26)?
-  Vanilla's footstep sounds and footprints assume 22-frame runs. More frames = slower renders.
 - Which bundled clips: Quaternius Universal Animation Library (CC0) has idle/run; mining needs
   an authored clip.
-- 18 or 40 directions for running with a gun on the ground tiers? (40 now; vanilla uses 18 +
-  flipped shadow.)
