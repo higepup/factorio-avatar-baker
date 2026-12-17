@@ -1,0 +1,54 @@
+# Blender extension platform and API notes
+
+## Extension format
+
+- `blender_manifest.toml`: `schema_version = "1.0.0"`, `id`, `version`, `name`, `tagline`
+  (≤ 64 chars, no final punctuation), `maintainer`, `type = "add-on"`, `blender_version_min`,
+  `license = ["SPDX:GPL-3.0-or-later"]`. Leave out optional fields rather than leaving them empty.
+- Permissions: only `files = "Write Factorio mod folders and sprite sheets"`.
+- extensions.blender.org: GPL-3.0-or-later code, CC0 bundled assets.
+- No wheels: numpy ships with Blender; PNGs are written by our own small writer or `bpy`
+  image saving. Python is 3.11 in 4.5–5.0 and 3.13 in 5.1, so binary wheels would need both.
+- Build: `blender --command extension build`.
+- Docs: https://docs.blender.org/manual/en/latest/advanced/extensions/getting_started.html
+
+## Review rules that affect us
+
+https://developer.blender.org/docs/handbook/extensions/moderation/guidelines/
+
+- Never write into the extension's own folder; use `bpy.utils.extension_path_user(__package__, create=True)`
+  or a folder the user picks (we use the output folder next to the working .blend).
+- Relative imports only; no `sys.path` edits; don't hard-code `bl_ext.*`.
+- No `eval`/`exec`, no bytecode, no auto-updater, nothing downloaded at runtime.
+- Subprocesses are allowed (moderators recommend them over threads), as long as we only start Blender itself.
+- Avoid ctypes; track workers with `Popen.poll()`.
+
+## Background workers
+
+- Binary: `bpy.app.binary_path`. Package: `__package__`, passed to the child as an argument.
+- Child: `[binary, "-b", blend, "--addons", pkg, "--python-expr", "import importlib, sys; importlib.import_module(sys.argv[sys.argv.index('--') + 1] + '.render.workers').main()", "--", pkg, ...]`.
+  *Unverified*: whether `--addons` is needed when the extension is already enabled; test it.
+- `--python <file>` breaks relative imports; don't use it.
+
+## Version support: 4.5 LTS to 5.1
+
+See [decision 0002](decisions/0002-blender-4-5-minimum.md).
+
+- **Slotted actions (4.4+):** after `ad.action = act`, set `ad.action_slot` if None
+  (`ad.action_suitable_slots[0]` or `act.slots[0]`). F-curves through
+  `bpy_extras.anim_utils.action_get_channelbag_for_slot(act, slot).fcurves`
+  (`action.fcurves` is gone in 5.0).
+- **5.0: registered properties** (`bpy.props` on ID types) can't be read with `id["name"]`
+  any more. Use attribute access. (The prototype hit this bug.)
+- **5.0: EEVEE id** `BLENDER_EEVEE_NEXT` → `BLENDER_EEVEE`; try both.
+- **5.0:** `scene.node_tree` → `scene.compositing_node_group`; File Output node fields changed;
+  some render passes renamed; mathutils gives float32 buffers to numpy.
+- Render border (`use_border`, `border_min_x`…) works on both; used for fixed crop boxes.
+
+## EEVEE vs Cycles
+
+- Cycles CPU with ~10 parallel workers is what the prototype measured (see prototype-lessons.md).
+- EEVEE works in `blender -b` on Windows with a GPU driver; Linux headless uses EGL (test it).
+  Likely much faster per frame; workers share one GPU, so probably 1–3 workers. *Unmeasured*.
+- EEVEE has no shadow catcher. Plan: a separate shadow pass with the avatar invisible to the
+  camera but casting shadows onto a white ground plane; shadow alpha = 1 − brightness.
