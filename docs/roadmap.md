@@ -1,6 +1,10 @@
 # Roadmap
 
-Issue drafts, not yet GitHub issues. Each has one `area:` label (see
+Milestones and their GitHub issues (milestones "M1: one avatar end-to-end" and
+"M2: any humanoid"). Issue numbers: M1-n = #n, M1-D1–D3 = #20–22, M2-n = #(22 + n),
+M2-D1–D3 = #38–40. Each issue body names its roadmap id; "blocked by" links on GitHub show
+the dependencies. The issues are the source of truth once work starts; this page is the
+overview. Each has one `area:` label (see
 [workflow.md](workflow.md): different areas can run in parallel). M1 uses the prototype's
 values (16 frames, 40 directions, 4 tiers) as provisional contract data; the open questions
 are separate `status: needs-design` drafts.
