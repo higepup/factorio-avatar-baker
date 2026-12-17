@@ -12,8 +12,11 @@ reveal the current owner's account, so:
 - Never write the owner's username, email, real name or local paths (home directories,
   drive letters) into files, commit messages, branch names or PR titles. Refer to
   "this repo", and to other repos by public URL.
-- Merge PRs by **squash** only. GitHub's merge commits contain `from <user>/<branch>`.
-  (Squash commits are authored by whoever merges; the rewrite below fixes that.)
+- Merge PRs by a **local squash** only, never with GitHub's merge button or `gh pr merge`:
+  GitHub authors those commits as the merging account (and merge commits contain
+  `from <user>/<branch>`). Steps in [workflow.md](workflow.md#merging-locally-never-on-github).
+- `bash scripts/check-identity.sh` exits non-zero if any commit on any ref isn't the neutral
+  identity or any `.identity-patterns` string is found; run it before every push to `main`.
 - Commits made before these rules (under a personal identity) stay as they are until the
   move; don't force-push to fix them now.
 - Issues and PRs are copied to the new repo with their numbers kept, but their

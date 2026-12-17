@@ -28,7 +28,22 @@ A specific wait between two issues uses GitHub's "blocked by" link plus `status:
 2. Branch `issue-<n>-short-name` from `main`.
 3. Implement. Domain or external-API unknowns → `researcher` subagent.
 4. `docs-keeper` subagent, then `reviewer` subagent; fix what the reviewer finds.
-5. PR with `Closes #<n>` (template in `.github/`). Don't merge; the owner does (squash).
+5. PR with `Closes #<n>` (template in `.github/`). Don't merge until the owner says so.
+
+## Merging: locally, never on GitHub
+
+GitHub's merge button and `gh pr merge` author the squash commit as the GitHub account that
+merges, which leaks it into history. Merge locally as the neutral identity instead:
+
+```
+git switch main && git pull --ff-only
+git merge --squash <branch>
+git commit -m "<PR title> (#<pr>)" -m "Closes #<issue>"   # neutral identity, repo-local config
+bash scripts/check-identity.sh                           # must exit 0
+git push origin main
+gh pr close <pr> --comment "Squash-merged in <sha>"
+git push origin --delete <branch> && git branch -D <branch>
+```
 
 Something found along the way that's out of scope → new issue (or note it in the PR), not
 an unrelated change in this PR.
