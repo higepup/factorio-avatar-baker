@@ -21,6 +21,7 @@ armor, full suit with power armor, and set this up again later without starting 
 - Objects added after saving stay hidden in older looks until saved again.
 - Hidden objects cost nothing at render time (measured), so users don't need to delete clothes.
 
-## Open questions
+## Decided
 
-- Should tiers be configurable (e.g. a separate look for modular armor), or stay the vanilla 4?
+- M1 ships the vanilla 4 tiers (No armor, Heavy/Modular, Power, Mech). Configurable tiers
+  (e.g. a separate look for modular armor) move to M2.

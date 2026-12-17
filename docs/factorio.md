@@ -49,6 +49,14 @@ running sounds {5,16}. With other frame counts, adjust them.
 
 Tiers: none; heavy + modular; power + power mk2; Space Age mech. The mech tier has no `idle`/`running`.
 
+### What this project uses
+
+The contract follows the vanilla values above: 22 frames for idle / idle_with_gun / running /
+running_with_gun, 26 for mining (mech tier: its vanilla values). Ground tiers render
+running_with_gun in 18 directions + `flipped_shadow_running_with_gun`; the mech tier keeps 40.
+M1 ships the vanilla 4 tiers; configurable tiers are an M2 question (#41). The vanilla
+footprint and running-sound frame indices therefore apply unchanged.
+
 ## Multiplayer and versions
 
 - The multiplayer mod check compares name, version and a checksum. A test on the prototype

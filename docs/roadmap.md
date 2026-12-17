@@ -2,12 +2,13 @@
 
 Milestones and their GitHub issues (milestones "M1: one avatar end-to-end" and
 "M2: any humanoid"). Issue numbers: M1-n = #n, M1-D1–D3 = #20–22, M2-n = #(22 + n),
-M2-D1–D3 = #38–40. Each issue body names its roadmap id; "blocked by" links on GitHub show
+M2-D1–D3 = #38–40, M2-tiers = #41. Each issue body names its roadmap id; "blocked by" links on GitHub show
 the dependencies. The issues are the source of truth once work starts; this page is the
 overview. Each has one `area:` label (see
-[workflow.md](workflow.md): different areas can run in parallel). M1 uses the prototype's
-values (16 frames, 40 directions, 4 tiers) as provisional contract data; the open questions
-are separate `status: needs-design` drafts.
+[workflow.md](workflow.md): different areas can run in parallel). The M1 contract uses
+vanilla frame counts (22, mining 26), 18 directions + flipped shadow for the ground gun run
+(mech 40) and the vanilla 4 tiers (M1-D1–D3, decided). Open questions are separate
+`status: needs-design` issues.
 
 Label choices to confirm: the extension skeleton (M1-1) counts as `contract`, outfits as
 `render`, "Make Factorio copy" as `rig`, and the frame-file naming sits in the contract so
@@ -19,7 +20,7 @@ render and output don't share code.
 |---|---|---|---|---|
 | M1-1 | Extension skeleton: manifest, register, pytest setup | contract | – | builds and enables on 4.5 and 5.1 |
 | M1-2 | Humanoid bone set (VRM 1.0, required/optional) | contract | M1-1 | |
-| M1-3 | Animations, tiers, camera, crop boxes, frame-file naming | contract | M1-2 | prototype values, provisional |
+| M1-3 | Animations, tiers, camera, crop boxes, frame-file naming | contract | M1-2 | values decided in M1-D1–D3 |
 | M1-4 | Sheet layout maths (8192 px, lines_per_file) | contract | M1-3 | |
 | M1-5 | "Make Factorio copy" working copy | rig | M1-1 | original never written |
 | M1-6 | Armature pick, bone-map storage, known Mixamo/prototype map | rig | M1-2, M1-5 | attribute access (5.0) |
@@ -36,9 +37,9 @@ render and output don't share code.
 | M1-17 | Mod writer (info.json, Lua, locale) | output | M1-16 | byte-identical Lua, snapshot test |
 | M1-18 | Panel: copy, outfits, clips, preview | ui | M1-5, M1-9, M1-11, M1-12 | needs-local |
 | M1-19 | Panel: render, progress, mod output | ui | M1-18, M1-14, M1-17 | needs-local; plays in Factorio |
-| M1-D1 | Frame counts: 16 or vanilla 22/26? | contract | – | needs-design |
-| M1-D2 | Ground gun run: 18 dirs + flipped shadow, or 40? | contract | – | needs-design |
-| M1-D3 | Tiers configurable, or the vanilla 4? | contract | – | needs-design |
+| M1-D1 | Frame counts: 16 or vanilla 22/26? | contract | – | decided: vanilla 22/26 |
+| M1-D2 | Ground gun run: 18 dirs + flipped shadow, or 40? | contract | – | decided: 18 + flipped shadow; mech 40 |
+| M1-D3 | Tiers configurable, or the vanilla 4? | contract | – | decided: vanilla 4; configurable → M2 (#41) |
 
 ```
 contract: M1-1 → M1-2 → M1-3 → M1-4
@@ -75,6 +76,7 @@ Parallel waves: (1) M1-1 · (2) M1-2, M1-5, M1-10, M1-15 · (3) M1-3, M1-6 ·
 | M2-D1 | EEVEE default, Cycles fallback? | render | M2-10 | needs-design |
 | M2-D2 | Fast/Best quality and 2× resolution? | render | – | needs-design; 2× changes the contract |
 | M2-D3 | Working copy: strip or only hide unseen meshes? | rig | – | needs-design |
+| M2-tiers | Configurable armor tiers | contract | – | needs-design; #41 |
 
 ```
 rig:    M2-1 → M2-2 → M2-3 → M2-4 → M2-5
@@ -89,12 +91,10 @@ Parallel waves: (1) M2-1, M2-6, M2-9, M2-12 · (2) M2-2, M2-10, M2-13 · (3) M2-
 
 ## Open questions (owner)
 
-1. Frame counts 16 or 22/26 (M1-D1).
-2. Ground gun run 18 + flipped shadow or 40 directions (M1-D2).
-3. Configurable tiers (M1-D3).
-4. EEVEE as default, after the benchmark (M2-D1).
-5. What Fast/Best mean; offer 2× resolution (M2-D2).
-6. Strip or hide unseen meshes in the working copy (M2-D3).
-7. Bundled clip set and who authors a mining clip (M2-6 → M2-8).
-8. Mod `thumbnail.png` and a small "server copy": not in a milestone yet.
-9. Do locale files count in the multiplayer checksum? Unverified; treated as fixed.
+1. EEVEE as default, after the benchmark (M2-D1).
+2. What Fast/Best mean; offer 2× resolution (M2-D2).
+3. Strip or hide unseen meshes in the working copy (M2-D3).
+4. Bundled clip set and who authors a mining clip (M2-6 → M2-8).
+5. Mod `thumbnail.png` and a small "server copy": not in a milestone yet.
+6. Do locale files count in the multiplayer checksum? Unverified; treated as fixed.
+7. Configurable armor tiers (M2-tiers, #41).
