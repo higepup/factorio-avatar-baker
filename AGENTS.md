@@ -34,6 +34,24 @@ local paths in files, commit messages, branch names or PR titles. Refer to "this
 and to other repos by public URL. Commit as `factorio-avatar-baker <dev@factorio-avatar-baker.invalid>`
 (repo-local config). Details: `docs/account-move.md`.
 
+## Commits and PRs
+
+No AI attribution: no `Co-Authored-By` trailer for an AI, no "Generated with ..." line in PRs, and no
+branch named after a tool. Branches are `issue-<n>-short-name`.
+
+## Cloud sessions
+
+The local agent config (subagents, setup hook) is not in the repo, so a cloud session sets itself up:
+
+1. Run `bash scripts/cloud-setup.sh` first (neutral git identity, ruff, pytest).
+2. No project subagents: do research and the pre-PR review yourself, following
+   `docs/workflow.md`.
+3. Checks that need Blender's UI, Factorio or the owner's avatar files are `needs-local`:
+   list them in the PR for the owner instead of claiming them done. Headless Blender 4.5
+   may be installed for tests if the issue needs it.
+4. Before pushing, search the diff and commit messages for personal names, usernames and
+   local paths (Windows drive paths, home folders).
+
 ## Code layout
 
 Not decided yet. The planned layout is in [docs/architecture.md](docs/architecture.md).
