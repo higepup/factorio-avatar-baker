@@ -6,7 +6,7 @@ The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 known Mixamo/CATS/prototype names (`rig/bone_map.py`, `rig/props.py`), name detection by
 normalised naming schemes, the VRM add-on's map first and the topology fallback (`rig/detect.py`,
 `rig/vrm_addon.py`, `rig/topology.py`;
-[bone-mapping.md](bone-mapping.md)),
+[bone-mapping.md](bone-mapping.md)), the texture finder (`rig/textures.py`; [textures.md](textures.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scene in
 `render/scene.py` ([render-scene.md](render-scene.md)), the colour and shadow passes in
 `render/passes.py` ([passes.md](passes.md)), the worker launch in
@@ -64,7 +64,8 @@ contract/              pure data: animations, tiers, crop boxes, humanoid bones,
 rig/
   working_copy.py      "Make Factorio copy": copy path naming, marker, make_working_copy()
                        (decision 0007)
-  operators.py         Blender operators of the rig area (make_factorio_copy, map_bones)
+  operators.py         Blender operators of the rig area (make_factorio_copy, map_bones,
+                       find_textures)
   props.py             registered properties: bone map on Armature data, armature on Scene
   bone_map.py          armature pick, known name tables (Mixamo, CATS, prototype), stored-map read/write
                        by attribute, missing_required() (decision 0010)
@@ -76,7 +77,8 @@ rig/
                        and left/right by X; digitigrade legs; no bpy (decision 0018)
   vrm_addon.py         read the VRM add-on's stored humanoid map (0.x and 1.0), with or
                        without the add-on; no bpy
-  textures.py          find base-colour textures by name in a folder
+  textures.py          link missing base-colour textures from a folder by exact name; ties
+                       and misses are reported, never guessed (decision 0019)
 motion/
   poses.py             built-in procedural poses in humanoid terms (not bone names), no bpy
   actions.py           pose → slotted action on a mapped armature; action_for() picks the
