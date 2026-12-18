@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Blender operators of the rig area. Only Blender imports this module (it needs bpy)."""
 
+import os
+from pathlib import Path
+
 import bpy
 
 from .bone_map import SCENE_ARMATURE, missing_required, pick_armature
 from .detect import TOPOLOGY, VRM_ADDON, apply_detected_map, digitigrade_legs
-from .working_copy import WorkingCopyError, make_working_copy
+from .textures import find_textures, missing_base_colour
+from .working_copy import WorkingCopyError, copy_of, make_working_copy
 
 
 class FACTORIO_AVATAR_BAKER_OT_make_factorio_copy(bpy.types.Operator):
@@ -25,6 +29,47 @@ class FACTORIO_AVATAR_BAKER_OT_make_factorio_copy(bpy.types.Operator):
             self.report({"INFO"}, f"Now working in {path.name}; the original is unchanged")
         else:
             self.report({"INFO"}, f"{path.name} is already a Factorio copy")
+        missing = missing_base_colour(context.scene)
+        if missing:
+            self.report(
+                {"WARNING"},
+                f"Base-colour texture missing on {len(missing)} material(s): "
+                f"{', '.join(missing)}. Use Find Textures with the avatar's texture folder",
+            )
+        return {"FINISHED"}
+
+
+class FACTORIO_AVATAR_BAKER_OT_find_textures(bpy.types.Operator):
+    """Link missing base-colour textures from a folder, by file or material name.
+    Materials without exactly one matching file are listed, never guessed"""
+
+    bl_idname = "factorio_avatar_baker.find_textures"
+    bl_label = "Find Textures"
+    bl_options = {"REGISTER", "UNDO"}
+
+    directory: bpy.props.StringProperty(
+        name="Texture Folder",
+        description="Folder with the avatar's textures; subfolders are searched too",
+        subtype="DIR_PATH",
+    )
+    filter_folder: bpy.props.BoolProperty(default=True, options={"HIDDEN", "SKIP_SAVE"})
+    filter_image: bpy.props.BoolProperty(default=True, options={"HIDDEN", "SKIP_SAVE"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        if not copy_of(bpy.data.scenes):
+            self.report({"ERROR"}, "Make a Factorio copy first; the original is not changed")
+            return {"CANCELLED"}
+        folder = bpy.path.abspath(self.directory) if self.directory else ""
+        if not folder or not os.path.isdir(folder):
+            self.report({"ERROR"}, f"Not a folder: {self.directory or '(none)'}")
+            return {"CANCELLED"}
+        report = find_textures(context.scene, Path(folder))
+        level = "WARNING" if report.unmatched else "INFO"
+        self.report({level}, report.summary())
         return {"FINISHED"}
 
 
@@ -73,7 +118,11 @@ class FACTORIO_AVATAR_BAKER_OT_map_bones(bpy.types.Operator):
         return {"FINISHED"}
 
 
-_CLASSES = (FACTORIO_AVATAR_BAKER_OT_make_factorio_copy, FACTORIO_AVATAR_BAKER_OT_map_bones)
+_CLASSES = (
+    FACTORIO_AVATAR_BAKER_OT_make_factorio_copy,
+    FACTORIO_AVATAR_BAKER_OT_map_bones,
+    FACTORIO_AVATAR_BAKER_OT_find_textures,
+)
 
 
 def register():
