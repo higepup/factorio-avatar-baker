@@ -1,0 +1,5 @@
+# 0011 Unrendered tiers: copied or transparent sheets, never different Lua
+Status: accepted
+Context: Users render tiers one at a time (design: per-tier render buttons), but the Lua must name the same sheet files whatever is rendered, or the mod version changes (0003).
+Decision: Every tier always gets every sheet file. An unrendered tier copies the `none` tier's sheet files byte for byte when all its layers have the same layouts there (heavy, power); otherwise (mech, or `none` not rendered) the whole tier gets fully transparent stand-ins of the layout's sizes. No mix of copied and empty animations in one tier. A partly rendered tier is an error, not packed. Shadow frames are cleaned on packing (black colour, faint alpha and specks removed).
+Consequences: Lua is identical before and after rendering more tiers; only PNGs change, so multiplayer checksums hold. Copies cost disk (sheets are not shared between tiers). An unrendered mech tier shows an invisible character in mech armor until it is rendered.
