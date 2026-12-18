@@ -3,7 +3,7 @@
 
 import bpy
 
-from ..rig.props import SCENE_ARMATURE
+from ..rig.bone_map import SCENE_ARMATURE
 from .actions import PoseError, make_builtin_actions
 
 

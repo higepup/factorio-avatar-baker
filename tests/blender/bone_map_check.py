@@ -129,6 +129,33 @@ def main():
     assert bm.apply_known_map(other) == (None, {})
     assert bm.missing_required(other) == humanoid.REQUIRED
 
+    # Map Bones falls back to normalised scheme names: an Unreal-named rig with twist and IK
+    # bones, set as the scene's armature.
+    from factorio_avatar_baker.rig import detect
+
+    unreal = {"hips": "pelvis", "spine": "spine_01", "head": "head"}
+    for side, tag in (("left", "l"), ("right", "r")):
+        for part, name in (
+            ("UpperArm", "upperarm"),
+            ("LowerArm", "lowerarm"),
+            ("Hand", "hand"),
+            ("UpperLeg", "thigh"),
+            ("LowerLeg", "calf"),
+            ("Foot", "foot"),
+        ):
+            unreal[side + part] = f"{name}_{tag}"
+    helpers = ["root", "upperarm_twist_01_l", "ik_hand_l", "ik_foot_root"]
+    parents = {}
+    for bone, name in unreal.items():
+        parent = humanoid.effective_parent(bone, unreal)
+        parents[name] = unreal[parent] if parent else "root"
+    ue = make_armature("Mannequin", helpers + list(unreal.values()), parents)
+    setattr(bpy.context.scene, SCENE_ARMATURE, ue)
+    assert bpy.ops.factorio_avatar_baker.map_bones() == {"FINISHED"}
+    assert bm.read_map(ue) == unreal, bm.read_map(ue)
+    assert bm.missing_required(ue) == ()
+    assert detect.apply_detected_map(ue) == ("unreal", unreal)
+
     package.unregister()
     assert not hasattr(bpy.types.Armature, bm.PROPERTY)
     print("ALL CHECKS PASSED")
