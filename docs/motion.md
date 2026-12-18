@@ -1,7 +1,9 @@
-# Motion: built-in poses and the action per animation
+# Motion: built-in poses, clips and the action per animation
 
-`motion/poses.py` (no bpy), `motion/actions.py`, `motion/props.py`, `motion/operators.py`.
-Intent: `design/features/animations.md`. Approach: [decision 0013](decisions/0013-builtin-poses-and-action-setting.md).
+`motion/poses.py` (no bpy), `motion/actions.py`, `motion/retarget.py`, `motion/props.py`,
+`motion/operators.py`. Intent: `design/features/animations.md`. Approach:
+[decision 0013](decisions/0013-builtin-poses-and-action-setting.md) (poses),
+[0006](decisions/0006-world-space-retarget.md) and [0017](decisions/0017-clip-import.md) (clips).
 Sampling: [contract.md](contract.md) (`motion/sample.py`).
 
 ## Poses in humanoid terms (`poses.py`)
@@ -39,7 +41,8 @@ Sampling: [contract.md](contract.md) (`motion/sample.py`).
 
 ## Pose → action (`actions.py`, Blender only)
 
-`Rig(armature)` reads the stored bone map (`rig/bone_map.valid_map`; `PoseError` if a
+`Rig(armature, mapping=None)` reads the stored bone map (or takes `mapping`, as for a clip's
+source armature) (`rig/bone_map.valid_map`; `PoseError` if a
 required bone is missing) and the rest pose:
 
 - `C` (character frame in armature space): up = hips → head, right = right upper leg −
@@ -49,11 +52,15 @@ required bone is missing) and the rest pose:
 - Target rotation in armature space `C·W·C⁻¹ · align · rest`; position from the parent
   chain (+ `C·offset·leg length` on hips). Walking from the roots,
   `basis = (posed parent · parent rest⁻¹ · rest)⁻¹ · target`: no depsgraph updates.
+  `bases(pose, own_pose)` for a built-in; `bases_world(world, offset, own_pose)` takes the
+  world rotations (character axes, every humanoid bone) and hips offset (leg lengths) directly.
 - Unmapped bones (tail, ears, hair, twist) are **not keyed**: they keep the file's own pose
   (`matrix_basis` when the action is made), and mapped bones below them follow it.
 - Keys: rotation in the bone's own `rotation_mode` (quaternion with sign continuity,
   axis-angle, or Euler made compatible); location only on bones that aren't connected.
   Linear interpolation.
+- `curves_from_bases(pose_bones, [(frame, bases)])` → `write_curves(action, slot, curves)`;
+  shared by built-ins and clips.
 - Written through the layered API, never `action.fcurves`: `action.slots.new('OBJECT', …)`,
   `action.layers.new` → `strips.new(type='KEYFRAME')` → `strip.channelbag(slot, ensure=True)`
   → `fcurves.new(path, index=)`, groups via `channelbag.groups.new` (works on 4.5 and 5.x).
@@ -61,6 +68,46 @@ required bone is missing) and the rest pose:
   `fab_armature` (armature data name) for lookup, fake user, manual frame range, cyclic flag
   for loops. Not assigned; `assign_action(armature, action)` assigns and picks a slot.
 - `make_builtin_actions(armature)` (re)makes all; old ones are removed, not duplicated.
+
+## Clips → actions (`retarget.py`)
+
+Operator `factorio_avatar_baker.import_clips` (`directory`; a folder picker when invoked):
+every `*.fbx` directly in the folder, sorted by name, onto the scene's armature. Reports
+skipped files as warnings and the slowest import time; cancelled when nothing imported.
+
+Per file (`import_clip(armature, path)`):
+
+1. `bpy.ops.import_scene.fbx`; the source armature = `bone_map.pick_armature` of the new
+   objects, its action and slot from `animation_data`. Mapped with `detect.detect_map` (Mixamo
+   `mixamorig:` names and every other scheme); `Rig(source, mapping)`; `ClipError` if a
+   required bone is missing, there is no armature or no animation.
+2. `Source`: the clip's F-curves from its channelbag
+   (`anim_utils.action_get_channelbag_for_slot`). Key times = every whole frame from the
+   first key to the last (both ends exact). Pose per time evaluated from the curves
+   (location, rotation in the bone's `rotation_mode`, scale), walked down the parents in the
+   source armature's space: no `frame_set`.
+3. Per humanoid bone, `W = C_s⁻¹ · posed · (align_s · rest_s)⁻¹ · C_s` (character axes,
+   relative to the reference pose; A/T-pose differences cancel through `align`). Humanoid
+   bones the clip lacks take their humanoid parent's `W` (fingers follow the hand).
+4. Hips offset = posed − rest hips position, in source character axes and **source leg
+   lengths**; `remove_travel` subtracts the horizontal drift from the first key to the last,
+   linearly (vertical bob stays). The target plays it in its own leg lengths, so feet move
+   as far relative to the body as in the clip.
+5. `Rig.bases_world` on the target, then the shared writer: quaternion signs continuous,
+   linear keys, unmapped target bones not keyed.
+6. Everything the importer added (objects, armatures, meshes, materials, images, textures,
+   actions, ...) is removed; scene fps, frame range, selection and active object restored.
+
+The action: `mx_<file stem>`, custom properties `fab_clip` (stem) and `fab_armature`, fake
+user, manual frame range = the clip's key range in the **clip's own frame numbers** (the
+importer reads the file's fps; sampling only uses the range). Not cyclic, not assigned.
+Re-importing a file for the same armature clears and rewrites that action
+(`find_clip_action`), so a pick in `Scene.factorio_avatar_baker_actions` survives.
+
+Measured in `tests/blender/retarget_check.py` (synthetic 25-frame Mixamo-named run with
+forward travel, exported to FBX in the test): ~0.05 s per clip; in place within 5 mm;
+a planted foot moves 0.01 mm with the clip's thigh/shin ratio and 14 mm (1.6 % of the leg)
+with a different one.
 
 ## The action per animation (`props.py`)
 
@@ -78,6 +125,11 @@ scene's armature (`Scene.factorio_avatar_baker_armature`).
 
 - Bones with `use_inherit_rotation` off or non-default inherit-scale aren't handled
   (the basis maths assumes full inheritance).
-- No foot planting or IK: feet slide a little in the run; built-ins are a first render,
-  clips are the better look.
+- No foot planting or IK: feet slide a little in the built-in run; built-ins are a first
+  render, clips are the better look. Clips copy rotations, not lengths: a thigh/shin ratio
+  far from the clip's slides a planted foot a little.
+- The FBX importer takes the source rest pose from the file's bind pose (a skinned mesh).
+  A file without one may import with its first frame as rest; the retarget then treats that
+  frame as T-pose. Mixamo "With Skin" downloads are safe; "Without Skin" is unchecked.
+- Animation on the source armature *object* (not its bones) is ignored.
 - Gun and pickaxe placement in the hand is render's job (M1-12).

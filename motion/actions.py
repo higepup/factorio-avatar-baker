@@ -50,7 +50,7 @@ del _side
 
 
 class PoseError(ValueError):
-    """The armature can't take built-in poses (required bones missing)."""
+    """The armature can't take built-in poses or clips (required bones missing)."""
 
 
 # --- the rig's reference pose ----------------------------------------------------------
@@ -59,13 +59,20 @@ class PoseError(ValueError):
 class Rig:
     """What the conversion needs from one armature's rest pose and bone map."""
 
-    def __init__(self, armature):
-        missing = bone_map.missing_required(armature)
+    def __init__(self, armature, mapping=None):
+        """``mapping``: ``{humanoid bone: armature bone}``; default the stored bone map."""
+        if mapping is None:
+            missing = bone_map.missing_required(armature)
+            mapping = bone_map.valid_map(armature)
+        else:
+            bones = armature.data.bones
+            mapping = {h: b for h, b in mapping.items() if bones.get(b) is not None}
+            missing = [bone for bone in humanoid.REQUIRED if bone not in mapping]
         if missing:
             raise PoseError(f"{armature.name}: required bones not mapped: {', '.join(missing)}")
         self.armature = armature
         self.bones = armature.data.bones
-        self.map = bone_map.valid_map(armature)  # humanoid -> armature bone
+        self.map = mapping  # humanoid -> armature bone
         self.humanoid_of = {name: bone for bone, name in self.map.items()}
         self.frame = self._character_frame()
         self.frame_q = self.frame.to_quaternion()
@@ -121,8 +128,13 @@ class Rig:
         ``own_pose``: ``{armature bone: matrix_basis}`` of the unmapped bones (the file's
         own pose), which mapped bones below them follow.
         """
-        world = poses.world_rotations(pose)
-        offset = self.frame @ Vector(pose.offset) * self.leg_length
+        return self.bases_world(poses.world_rotations(pose), pose.offset, own_pose)
+
+    def bases_world(self, world, offset, own_pose):
+        """Like :meth:`bases`, from ``world``: ``{humanoid bone: world rotation}`` in
+        character axes (every humanoid bone, relative to the reference pose) and ``offset``:
+        the hips offset in character axes, in leg lengths."""
+        offset = self.frame @ Vector(offset) * self.leg_length
         posed, bases = {}, {}
         stack = [bone for bone in self.bones if bone.parent is None]
         while stack:
@@ -172,7 +184,21 @@ def _channels(pose_bone, basis, previous):
     return channels, euler
 
 
-def _write_curves(action, slot, curves):
+def curves_from_bases(pose_bones, keyed):
+    """``keyed``: ``[(frame, {armature bone: matrix_basis})]`` in frame order → the curves
+    for :func:`write_curves`. Quaternion signs stay continuous, Euler angles compatible."""
+    curves, previous = {}, {}
+    for frame, bases in keyed:
+        for bone_name, basis in bases.items():
+            pose_bone = pose_bones[bone_name]
+            channels, previous[bone_name] = _channels(pose_bone, basis, previous.get(bone_name))
+            for path, values in channels:
+                for index, value in enumerate(values):
+                    curves.setdefault((path, index), (bone_name, []))[1].append((frame, value))
+    return curves
+
+
+def write_curves(action, slot, curves):
     """``curves``: ``{(data path, index): (group, [(frame, value), ...])}``."""
     layer = action.layers.new("Layer")
     strip = layer.strips.new(type="KEYFRAME")
@@ -206,15 +232,11 @@ def make_builtin_action(armature, key, rig=None):
     own_pose = {pb.name: pb.matrix_basis.copy() for pb in armature.pose.bones}
     pose_bones = armature.pose.bones
 
-    curves, previous = {}, {}
-    for frame in builtin.key_frames():
-        bases = rig.bases(builtin.pose(builtin.phase(frame)), own_pose)
-        for bone_name, basis in bases.items():
-            pose_bone = pose_bones[bone_name]
-            channels, previous[bone_name] = _channels(pose_bone, basis, previous.get(bone_name))
-            for path, values in channels:
-                for index, value in enumerate(values):
-                    curves.setdefault((path, index), (bone_name, []))[1].append((frame, value))
+    keyed = (
+        (frame, rig.bases(builtin.pose(builtin.phase(frame)), own_pose))
+        for frame in builtin.key_frames()
+    )
+    curves = curves_from_bases(pose_bones, keyed)
 
     old = find_builtin_action(armature, key)
     if old is not None:
@@ -224,7 +246,7 @@ def make_builtin_action(armature, key, rig=None):
     action[BUILTIN_KEY] = key
     action[BUILTIN_ARMATURE] = armature.data.name
     slot = action.slots.new(id_type="OBJECT", name=armature.name)
-    _write_curves(action, slot, curves)
+    write_curves(action, slot, curves)
     start, end = builtin.frame_range
     action.use_frame_range = True
     action.frame_start, action.frame_end = start, end

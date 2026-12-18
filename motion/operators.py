@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Blender operators of the motion area. Only Blender imports this module (it needs bpy)."""
 
+import os
+
 import bpy
 
 from ..rig.bone_map import SCENE_ARMATURE
 from .actions import PoseError, make_builtin_actions
+from .retarget import import_clips
 
 
 class FACTORIO_AVATAR_BAKER_OT_make_builtin_poses(bpy.types.Operator):
@@ -29,7 +32,52 @@ class FACTORIO_AVATAR_BAKER_OT_make_builtin_poses(bpy.types.Operator):
         return {"FINISHED"}
 
 
-_CLASSES = (FACTORIO_AVATAR_BAKER_OT_make_builtin_poses,)
+class FACTORIO_AVATAR_BAKER_OT_import_clips(bpy.types.Operator):
+    """Import every FBX clip in a folder (Mixamo, or the CC0 library) onto the avatar's
+    armature: one action "mx_<file>" per clip, played in place. Importing a file again
+    updates its action"""
+
+    bl_idname = "factorio_avatar_baker.import_clips"
+    bl_label = "Import Clips"
+    bl_options = {"REGISTER", "UNDO"}
+
+    directory: bpy.props.StringProperty(
+        name="Folder", description="Folder with the FBX clips", subtype="DIR_PATH"
+    )
+    filter_folder: bpy.props.BoolProperty(default=True, options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        armature = getattr(context.scene, SCENE_ARMATURE)
+        if armature is None:
+            self.report({"ERROR"}, "No armature picked: map the bones first")
+            return {"CANCELLED"}
+        folder = bpy.path.abspath(self.directory)
+        if not folder or not os.path.isdir(folder):
+            self.report({"ERROR"}, f"Not a folder: {self.directory!r}")
+            return {"CANCELLED"}
+        try:
+            actions, errors, seconds = import_clips(armature, folder)
+        except PoseError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        for name, message in errors.items():
+            self.report({"WARNING"}, f"{name}: {message}")
+        if not actions:
+            self.report({"ERROR"}, f"No clips imported from {folder}")
+            return {"CANCELLED"}
+        slowest = max(seconds.values())
+        self.report(
+            {"INFO"},
+            f"{armature.name}: {len(actions)} clips imported (slowest {slowest:.1f} s)",
+        )
+        return {"FINISHED"}
+
+
+_CLASSES = (FACTORIO_AVATAR_BAKER_OT_make_builtin_poses, FACTORIO_AVATAR_BAKER_OT_import_clips)
 
 
 def register():
