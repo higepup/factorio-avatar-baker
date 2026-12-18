@@ -33,9 +33,9 @@ class FACTORIO_AVATAR_BAKER_OT_make_builtin_poses(bpy.types.Operator):
 
 
 class FACTORIO_AVATAR_BAKER_OT_import_clips(bpy.types.Operator):
-    """Import every FBX clip in a folder (Mixamo, or the CC0 library) onto the avatar's
-    armature: one action "mx_<file>" per clip, played in place. Importing a file again
-    updates its action"""
+    """Import every FBX clip in a folder (Mixamo, Quaternius or any humanoid rig) onto the
+    avatar's armature: one action "mx_<file>" per clip, played in place. Importing a file
+    again updates its action"""
 
     bl_idname = "factorio_avatar_baker.import_clips"
     bl_label = "Import Clips"

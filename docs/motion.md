@@ -72,15 +72,22 @@ required bone is missing) and the rest pose:
 ## Clips → actions (`retarget.py`)
 
 Operator `factorio_avatar_baker.import_clips` (`directory`; a folder picker when invoked):
-every `*.fbx` directly in the folder, sorted by name, onto the scene's armature. Reports
+every `*.fbx` directly in the folder, sorted by name, onto the scene's armature. Any
+humanoid source rig: Mixamo, Quaternius UAL, any other named scheme, or unknown names
+([0022](decisions/0022-clip-source-mapped-like-avatar.md)). Reports
 skipped files as warnings and the slowest import time; cancelled when nothing imported.
 
 Per file (`import_clip(armature, path)`):
 
 1. `bpy.ops.import_scene.fbx`; the source armature = `bone_map.pick_armature` of the new
-   objects, its action and slot from `animation_data`. Mapped with `detect.detect_map` (Mixamo
-   `mixamorig:` names and every other scheme); `Rig(source, mapping)`; `ClipError` if a
-   required bone is missing, there is no armature or no animation.
+   objects, its action and slot from `animation_data`. Mapped like an avatar with
+   `detect.armature_map`: by name in every scheme of [bone-mapping.md](bone-mapping.md)
+   (`mixamorig:`, Quaternius UAL = `unreal`, VRoid, MMD, Rigify, ...), else by skeleton
+   shape (topology fallback); `Source.scheme` says which. `Rig(source, mapping)`;
+   `ClipError` if a required bone is missing, there is no armature or no animation.
+   Bones above the hips (Quaternius `root`) and leaf tips (`*_leaf_*`) stay unmapped: root
+   motion reaches the hips through the parent walk and is removed as travel (step 4). MMD's
+   下半身/上半身 being siblings doesn't matter: each `W` comes from its own posed matrix.
 2. `Source`: the clip's F-curves from its channelbag
    (`anim_utils.action_get_channelbag_for_slot`). Key times = every whole frame from the
    first key to the last (both ends exact). Pose per time evaluated from the curves
@@ -96,7 +103,9 @@ Per file (`import_clip(armature, path)`):
 5. `Rig.bases_world` on the target, then the shared writer: quaternion signs continuous,
    linear keys, unmapped target bones not keyed.
 6. Everything the importer added (objects, armatures, meshes, materials, images, textures,
-   actions, ...) is removed; scene fps, frame range, selection and active object restored.
+   actions, ...) is removed, then `view_layer.update()` (without it the view layer still
+   lists the removed objects, as `None`); scene fps, frame range, selection and active
+   object restored.
 
 The action: `mx_<file stem>`, custom properties `fab_clip` (stem) and `fab_armature`, fake
 user, manual frame range = the clip's key range in the **clip's own frame numbers** (the
@@ -107,7 +116,9 @@ Re-importing a file for the same armature clears and rewrites that action
 Measured in `tests/blender/retarget_check.py` (synthetic 25-frame Mixamo-named run with
 forward travel, exported to FBX in the test): ~0.05 s per clip; in place within 5 mm;
 a planted foot moves 0.01 mm with the clip's thigh/shin ratio and 14 mm (1.6 % of the leg)
-with a different one.
+with a different one. `tests/blender/retarget_sources_check.py` runs the same clips from a
+Quaternius-named rig (`root` carrying the travel, A-pose arms, leaf bones, facing +X, 15 %
+larger) and from a rig with unknown names (topology map): same results.
 
 ## The action per animation (`props.py`)
 
@@ -133,4 +144,7 @@ setting and previews it with the timeline set to the action's range ([ui.md](ui.
   A file without one may import with its first frame as rest; the retarget then treats that
   frame as T-pose. Mixamo "With Skin" downloads are safe; "Without Skin" is unchecked.
 - Animation on the source armature *object* (not its bones) is ignored.
+- A source mapped by shape has the topology fallback's limits
+  ([0018](decisions/0018-topology-fallback.md)); a clip has no mapping UI, so a wrong shape
+  map shows only in the result.
 - Gun and pickaxe placement in the hand is render's job (M1-12).
