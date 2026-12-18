@@ -42,7 +42,9 @@ contract ──► rig ──► motion ─┐
 blender_manifest.toml
 __init__.py            register/unregister only
 contract/              pure data: animations, tiers, crop boxes, humanoid bones, constants
-  animations.py        frames, directions, speed, prop, loop/once per Factorio animation
+  animations.py        tiers; frames, directions, speed, prop, loop/once, crop boxes per animation;
+                       the one frame-file path function (see docs/contract.md)
+  camera.py            sprite scale, camera, sun, projection
   humanoid.py          VRM 1.0 humanoid bone set: required/optional, parents, L/R pairs
   layout.py            sheet layout maths (files, lines_per_file, ≤ 8192 px)
 rig/

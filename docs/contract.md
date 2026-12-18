@@ -1,0 +1,48 @@
+# Animation contract
+
+`contract/animations.py` and `contract/camera.py`: what gets rendered and what the Lua says.
+Pure data, no bpy. Only `animations.py` reaches the Lua (frames, directions, speed, crop
+box sizes and shifts); changing it changes the mod version ([decision 0003](decisions/0003-fixed-lua-contract.md)).
+`camera.py` doesn't reach the Lua, but must stay fixed between renders. Why these values:
+[decision 0007](decisions/0007-sprite-camera-and-crop-boxes.md).
+
+## Tiers and animations
+
+| Tier id | Armors | Animations (frames × directions, speed) |
+|---|---|---|
+| `none` | – | idle 22×8 0.15, idle_with_gun 22×8 0.15, running 22×8 0.6, running_with_gun 22×18 0.6, flipped_shadow_running_with_gun 22×18 0.6 (shadow only), mining_with_tool 26×8 0.9 |
+| `heavy` | heavy-armor, modular-armor | same as `none` |
+| `power` | power-armor, power-armor-mk2 | same as `none` |
+| `mech` (needs `space-age`) | mech-armor | idle_with_gun 22×8 0.16, running_with_gun 22×40 0.37, mining_with_tool 27×8 0.45, take_off 16×8 0.6, landing 16×8 0.6, idle_with_gun_in_air 5×8 0.2 |
+
+- Loop vs once: take_off and landing play once; everything else loops.
+- Prop: `pickaxe` for mining, `gun` for every `*_with_gun*` animation and mech take-off/landing, none otherwise.
+- Particle frames (Lua, 1-based): ground mining `{19}`, mech mining `{10, 25}`.
+- Not produced: vanilla `_mask` (runtime tint) and mech `-light` layers, mech idle `frame_sequence`.
+- Directions start at north and go clockwise, evenly spaced: `direction_angle(i, n) = 360·i/n`.
+  *Unverified:* that vanilla's 18 gun-run rows cover the full circle in 20° steps, and which
+  directions use the flipped shadow (rendered as the shadow of the left-right mirrored pose).
+  Render (M1-13) checks this in Factorio (`needs-local`).
+
+## Crop boxes
+
+`Box(left, top, right, bottom)` in image pixels relative to the anchor (entity position),
+y down; edges even, so `shift = centre / 64` tiles is exact. Each animation has a `main`
+and a `shadow` box (flipped shadow: shadow only). Boxes are larger than vanilla's (hair,
+ears, tails) and every row of frames (`frames × width`) fits in 8192 px. Tests check that a
+standing avatar of `AVATAR_HEIGHT` and its shadow fit every box.
+
+## Camera, sun, scale
+
+- `SPRITE_SCALE = 0.5`, so 64 px per tile; 1 tile = 1 m; avatars scaled to `AVATAR_HEIGHT = 1.6` m.
+- Orthographic camera from the south at 45° elevation; image stretched vertically by
+  `1/sin(elevation)` so ground tiles are square and heights are 64 px/m. `camera.project()`
+  is the reference projection. *Unverified* against vanilla; doesn't affect the Lua.
+- Sun from the west at 35° elevation: shadows fall east, as in vanilla (shadow layers shifted ~1 tile right).
+
+## Frame files
+
+`frame_path(tier, animation, direction, frame, layer="main")` →
+`<tier>/<animation>/<layer>/dDD_fFF.png` (0-based, two digits), relative to the render's
+frame folder. Render writes it, output reads it; nothing else builds frame names.
+`iter_frames(tier=None)` lists every frame to render in a stable order (11 116 for all four tiers).

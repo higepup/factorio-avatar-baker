@@ -19,3 +19,4 @@ Consequences: what this makes easy / hard
 | [0004](0004-pure-python-no-wheels.md) | Pure Python, no bundled wheels |
 | [0005](0005-licence-gpl.md) | GPL-3.0-or-later code, CC0 assets only |
 | [0006](0006-world-space-retarget.md) | Own world-space retargeting |
+| [0007](0007-sprite-camera-and-crop-boxes.md) | Fixed sprite camera, own crop boxes, main + shadow layers only |
