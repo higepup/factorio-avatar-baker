@@ -36,6 +36,14 @@ are imported only by the root `register()`.
   module can hang at interpreter exit.
 
 Each script gets its own `HOME` and `FAB_TEST_DIR` (temp folders) from the pytest wrapper.
+A script that needs something else prints `SKIPPED: <reason>` and exits 0; the wrapper skips it.
+
+- `VRM_ADDON_DIR=<clone of https://github.com/saturday06/VRM-Addon-for-Blender>` (or its
+  `src/io_scene_vrm`) for `vrm_map_check.py`: it links the add-on into `$HOME`'s user add-ons,
+  enables it, imports the add-on's own `tests/resources/vrm/<version>/out/basic_armature*.vrm`
+  when the clone has them, builds maps through its API, then reopens the file with the add-on
+  disabled. A shallow clone of a release tag is enough (`git clone --depth 1 --branch v4.10.6`).
+  Tested with `bpy` 4.5 and 5.1 from PyPI.
 
 ## Build and install
 

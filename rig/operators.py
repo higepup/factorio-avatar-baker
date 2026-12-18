@@ -4,7 +4,7 @@
 import bpy
 
 from .bone_map import SCENE_ARMATURE, missing_required, pick_armature
-from .detect import apply_detected_map
+from .detect import VRM_ADDON, apply_detected_map
 from .working_copy import WorkingCopyError, make_working_copy
 
 
@@ -29,8 +29,9 @@ class FACTORIO_AVATAR_BAKER_OT_make_factorio_copy(bpy.types.Operator):
 
 
 class FACTORIO_AVATAR_BAKER_OT_map_bones(bpy.types.Operator):
-    """Pick the avatar's armature (unless one is set) and map its bones to the humanoid set by
-    bone names (exact, then normalised naming schemes). Replaces the stored mapping"""
+    """Pick the avatar's armature (unless one is set) and map its bones to the humanoid set:
+    from the VRM add-on's humanoid data when present, else by bone names (exact, then
+    normalised naming schemes). Replaces the stored mapping"""
 
     bl_idname = "factorio_avatar_baker.map_bones"
     bl_label = "Map Bones"
@@ -47,7 +48,10 @@ class FACTORIO_AVATAR_BAKER_OT_map_bones(bpy.types.Operator):
             setattr(scene, SCENE_ARMATURE, armature)
         table, mapping = apply_detected_map(armature)
         missing = missing_required(armature)
-        source = f"{table} names" if table else "no known names"
+        if table == VRM_ADDON:
+            source = "VRM add-on map"
+        else:
+            source = f"{table} names" if table else "no known names"
         if missing:
             self.report(
                 {"WARNING"},

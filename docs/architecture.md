@@ -4,7 +4,8 @@ The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 `contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), `output/sheets.py` ([sheets.md](sheets.md)), the working copy
 (`rig/working_copy.py`, `rig/operators.py`), the armature pick and stored bone map with the
 known Mixamo/CATS/prototype names (`rig/bone_map.py`, `rig/props.py`), name detection by
-normalised naming schemes (`rig/detect.py`; [bone-mapping.md](bone-mapping.md)),
+normalised naming schemes and the VRM add-on's map first (`rig/detect.py`, `rig/vrm_addon.py`;
+[bone-mapping.md](bone-mapping.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scene in
 `render/scene.py` ([render-scene.md](render-scene.md)), the worker launch in
 `render/workers.py` (no rendering yet), `motion/sample.py` (sample times) and the built-in
@@ -66,7 +67,10 @@ rig/
                        by attribute, missing_required() (decision 0010)
   detect.py            name normalisation + naming-scheme tables (Mixamo, CATS, prototype/
                        Unity, VRM names, VRoid, MMD, Rigify, Biped/Valve, Unreal, Daz), detect_map();
-                       planned here too: VRM add-on data first, topology fallback
+                       armature_map(): VRM add-on data first, else names (decision 0015);
+                       planned here too: topology fallback
+  vrm_addon.py         read the VRM add-on's stored humanoid map (0.x and 1.0), with or
+                       without the add-on; no bpy
   textures.py          find base-colour textures by name in a folder
 motion/
   poses.py             built-in procedural poses in humanoid terms (not bone names), no bpy
