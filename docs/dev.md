@@ -37,6 +37,8 @@ are imported only by the root `register()`.
 
 Each script gets its own `HOME` and `FAB_TEST_DIR` (temp folders) from the pytest wrapper.
 A script that needs something else prints `SKIPPED: <reason>` and exits 0; the wrapper skips it.
+Helpers that aren't checks themselves (e.g. `workers_child.py`, the child process of
+`workers_check.py`) don't end in `_check.py`.
 
 - `VRM_ADDON_DIR=<clone of https://github.com/saturday06/VRM-Addon-for-Blender>` (or its
   `src/io_scene_vrm`) for `vrm_map_check.py`: it links the add-on into `$HOME`'s user add-ons,

@@ -33,3 +33,4 @@ Consequences: what this makes easy / hard
 | [0018](0018-topology-fallback.md) | Topology fallback: mirrored limb pairs, facing from the feet, last resort after names |
 | [0019](0019-texture-finder-by-name.md) | Texture finder: exact names in four steps, a tie is reported, working copy only |
 | [0020](0020-generated-lua-text.md) | Generated Lua: explicit tables from our own serializer, pinned by a snapshot |
+| [0021](0021-render-workers.md) | Render workers: per-folder lock with heartbeats, per-direction stamps keyed on the saved file |

@@ -1,0 +1,101 @@
+# Background render workers
+
+`render/workers.py`: N child Blenders render their share of the units into one frame
+folder; the parent polls them and writes a progress file. Launch flags:
+[blender-platform.md](blender-platform.md#background-workers). Rendering one frame:
+[passes.md](passes.md). Why this way: [decision 0021](decisions/0021-render-workers.md).
+
+## Units and subsets
+
+A unit is `Unit(tier, animation, direction)`; its frames are rendered in order by one
+worker. `select_units(tiers=None, animations=None, directions=None)` gives a render's units
+(`tiers=["heavy"]` = one tier, `animations=["running"]` = one animation on every tier that
+has it). `split_units(units, n, weights)` shares them, heaviest first to the least loaded
+worker, by frames still missing; units with nothing missing get no worker, so fewer than
+`n` children start when little is left (none when nothing is).
+
+## Files in the frame folder
+
+| File | Written by | Holds |
+|---|---|---|
+| `render.lock` | parent | job id, created time, worker count, pids. Exclusive create (`O_EXCL`) |
+| `<tier>/<animation>/stamp.json` | parent, at start | `{"version", "directions": {"<d>": key}}` |
+| `job.json` | parent | frame folder, engine, scene, source token, units, each worker's share |
+| `workers/worker-<i>.json` | child | state, heartbeat (`beat`), pid, frames to do, rendered, skipped, current unit, error |
+| `workers/worker-<i>.log` | child's stdout + stderr | Blender's output, tracebacks |
+| `progress.json` | parent (`RenderJob.poll`) | below |
+| `stop` | `request_stop` | asks children to stop after their current frame; removed at the next start |
+
+All JSON is written to `<name>.tmp` and renamed.
+
+## Starting (`start_render(frame_dir, units, workers, source, ...)`)
+
+1. Refused (`RenderBusy`) if a render this session started is still running (any folder:
+   one render at a time), or the folder's lock belongs to a live render.
+2. Lock taken. Stale frames discarded (below), leftover `.tmp` files removed.
+3. Missing frames counted per unit; shares written to `job.json`; each worker's state file
+   pre-written with `beat = now` (covers the child loading the .blend).
+4. Children started with `Popen`: stdout/stderr to the log file, stdin closed,
+   `start_new_session` on POSIX, `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` on Windows,
+   so they outlive the parent (closing Blender doesn't stop a render, design/features/render.md).
+   Command: `child_command(bpy.app.binary_path, package, blend, [job.json, index])`;
+   `command=` replaces it (tests).
+
+Any error before the children start releases the lock.
+
+## Liveness (no ctypes, no pid probing)
+
+- Children this session started: `Popen.poll()`.
+- A render started by an earlier Blender session (`attach(frame_dir)`): a worker is live
+  while its state is not final and its `beat` is younger than `STALE_AFTER` (300 s). The
+  child updates `beat` at each unit and after every frame.
+- A lock without a worker list (`"starting"`, or unreadable) is live while younger than
+  `STALE_AFTER`. A dead lock is deleted and taken over.
+
+## Stamps (stale frames)
+
+`unit_key(unit, engine, source)` hashes `STAMP_VERSION`, the engine, the source token, the
+unit and its animation's contract values (frames, directions, loop, prop, crop boxes). At
+start, a unit whose stamp entry differs (or is missing) has all its frame files deleted;
+then the new key is recorded. Units outside the render keep their entries.
+
+`source_token(blend)` = absolute path, size and mtime of the saved working copy. The UI
+should save the copy only when `bpy.data.is_dirty`: an unchanged file resumes, any edit
+re-renders the selected units. Bump `STAMP_VERSION` when a code change alters frame pixels.
+
+## Child (`main` → `run_worker`)
+
+`main()` prints `FAB_WORKER_READY {json}`; with `<job.json> <index>` after the package it
+then runs `run_worker(job, index, blender_renderer(...))` on the job's scene (default: the
+file's active scene). Per frame of each unit in its share: stop if the `stop` file exists;
+skip if every layer file exists (resume); else pose and render only the missing layers
+(`passes.posed` + `passes.render_layer`, i.e. the action at the animation's sample time).
+An exception writes `state = failed` with the error, then exits 1 (`--python-exit-code 1`).
+
+## Progress (`RenderJob.poll`)
+
+```
+{"state": "running|done|stopped|failed", "frames_total", "frames_done",
+ "frames_done_at_start", "fraction", "eta_seconds", "started", "updated", "job",
+ "workers": [{"index", "state", "pid", "exit_code", "units", "frames", "rendered",
+              "skipped", "unit", "error"}]}
+```
+
+A frame = one (tier, animation, direction, frame) with all its layers. `frames_done` =
+done at start + rendered by the workers. `eta_seconds` = (time since start / frames rendered
+this run) × frames left; `null` until the first frame. A worker that exited without a final
+state (killed, crashed) is `failed`. The render ends `done` (all frames), `stopped` (stop
+file) or `failed`; the lock is released when it ends. Call `poll` from a `bpy.app.timers`
+callback (UI, M1-19); `wait()` polls in a loop (tests).
+
+## Checks
+
+- `tests/test_workers.py` with `tests/workers_fake_child.py` (no Blender): resume after a
+  kill, refusal in the same and in another session, dead-lock takeover, stamps, subsets,
+  failure, progress and ETA.
+- `tests/blender/workers_check.py` with `workers_child.py`: two real child Blenders
+  (`bpy` module or binary) render mech hover directions 0–1, are killed halfway and resume
+  without touching finished frames.
+
+*Unverified (needs-local):* Windows console windows and children outliving Blender, RAM
+and GPU sharing with many workers, speed on real avatars.

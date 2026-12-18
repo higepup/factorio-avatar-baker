@@ -27,8 +27,9 @@ https://developer.blender.org/docs/handbook/extensions/moderation/guidelines/
 
 ## Background workers
 
-Implemented in `render/workers.py` (`child_command`, `main`). Verified on the official
-Linux builds of 4.5 LTS, 5.0 and 5.1 with the extension installed from a built zip.
+Implemented in `render/workers.py`; lock, stamps, resume and progress are in
+[workers.md](workers.md). The launch was verified on the official Linux builds of 4.5 LTS,
+5.0 and 5.1 with the extension installed from a built zip.
 
 - Binary: `bpy.app.binary_path`. Package: `__package__` of the extension root
   (`bl_ext.<repo>.factorio_avatar_baker`), passed to the child after `--`.
@@ -48,8 +49,11 @@ Linux builds of 4.5 LTS, 5.0 and 5.1 with the extension installed from a built z
 - No `--factory-startup`: the child should keep the user's preferences (Cycles compute device).
 - `--python-exit-code 1`: a failed import or an exception in `main()` exits with 1, so the
   parent sees it through `Popen.poll()`.
-- `main()` currently prints one line, `FAB_WORKER_READY {json}` (package, Blender and Python
-  version, registered), and exits; rendering comes later.
+- `main()` prints one line, `FAB_WORKER_READY {json}` (package, Blender and Python
+  version, registered); with `<job.json> <index>` after the package it then renders that
+  worker's share ([workers.md](workers.md)).
+- `Popen`: stdout/stderr to a log file (a pipe would block once the parent is gone),
+  `start_new_session` on POSIX, `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` on Windows.
 - `--python <file>` breaks relative imports; don't use it.
 - RAM (Linux, rough): an idle child with the default scene is ~250 MB RSS; a Cycles CPU render
   of the default scene at 512 px is ~550 MB. Real avatars add their meshes and textures on top,
