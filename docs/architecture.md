@@ -5,7 +5,9 @@ The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 (`rig/working_copy.py`, `rig/operators.py`), the armature pick and stored bone map with the
 known Mixamo/CATS names (`rig/bone_map.py`, `rig/props.py`; [bone-mapping.md](bone-mapping.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the worker launch in
-`render/workers.py` (no rendering yet) and `motion/sample.py` (sample times); the other
+`render/workers.py` (no rendering yet), `motion/sample.py` (sample times) and the built-in
+poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
+`operators.py`; [motion.md](motion.md)); the other
 modules listed below are planned. This is the target layout,
 derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
 
@@ -64,7 +66,11 @@ rig/
                        Unreal, Daz) + topology fallback → {humanoid bone: armature bone}
   textures.py          find base-colour textures by name in a folder
 motion/
-  poses.py             built-in procedural poses in humanoid terms (not bone names)
+  poses.py             built-in procedural poses in humanoid terms (not bone names), no bpy
+  actions.py           pose → slotted action on a mapped armature; action_for() picks the
+                       user's action or the built-in (decision 0011)
+  props.py             Scene.factorio_avatar_baker_actions: an Action pointer per animation
+  operators.py         make_builtin_poses
   retarget.py          clip → action via world-space rest-relative rotations
   sample.py            action frame range → N evenly spaced sample times (plain floats);
                        loops leave out the end frame, once-only ends on it (contract.md)

@@ -23,3 +23,4 @@ Consequences: what this makes easy / hard
 | [0008](0008-sprite-camera-and-crop-boxes.md) | Fixed sprite camera, own crop boxes, main + shadow layers only |
 | [0009](0009-outfits-json-on-scene.md) | Outfits: one JSON string on the scene, visible-list semantics |
 | [0010](0010-bone-map-storage.md) | Bone map: one registered string per humanoid bone on the armature data |
+| [0011](0011-builtin-poses-and-action-setting.md) | Built-in poses over a reference pose; the action per animation as Action pointers on the scene |

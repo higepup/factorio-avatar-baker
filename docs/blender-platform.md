@@ -62,7 +62,11 @@ See [decision 0002](decisions/0002-blender-4-5-minimum.md).
 - **Slotted actions (4.4+):** after `ad.action = act`, set `ad.action_slot` if None
   (`ad.action_suitable_slots[0]` or `act.slots[0]`). F-curves through
   `bpy_extras.anim_utils.action_get_channelbag_for_slot(act, slot).fcurves`
-  (`action.fcurves` is gone in 5.0).
+  (`action.fcurves` is gone in 5.0). To write keys on both 4.5 and 5.x:
+  `act.slots.new(id_type='OBJECT', name=…)`, `act.layers.new(…).strips.new(type='KEYFRAME')`,
+  `strip.channelbag(slot, ensure=True).fcurves.new(path, index=i)`. 4.5 lacks
+  `anim_utils.action_ensure_channelbag_for_slot` and `fcurves.new(group_name=)`; add groups
+  with `channelbag.groups.new(name)` and `fcurve.group = group` ([motion.md](motion.md)).
 - **5.0: registered properties** (`bpy.props` on ID types) can't be read with `id["name"]`
   any more. Use attribute access. (The prototype hit this bug.)
 - **5.0: EEVEE id** `BLENDER_EEVEE_NEXT` → `BLENDER_EEVEE`; try both.
