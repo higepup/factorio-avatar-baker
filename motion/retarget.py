@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Clips (FBX files, e.g. Mixamo) → actions on the avatar's mapped armature.
+"""Clips (FBX files: Mixamo, Quaternius, any mapped humanoid rig) → actions on the avatar's
+mapped armature.
 
 Only Blender imports this module (it needs bpy and mathutils).
 
 World-space retarget ([decision 0006](../docs/decisions/0006-world-space-retarget.md)):
-the source armature's bones are mapped to the humanoid set by name (``rig/detect.py``), and
+the source armature's bones are mapped to the humanoid set the way an avatar is
+(``detect.armature_map``: by name in any known scheme, else by skeleton shape), and
 both rigs get a :class:`~.actions.Rig`: a character frame found from the rest pose and a
 limb alignment that turns A-pose, T-pose or bent rests into the same reference pose (arms
 and legs straight down). Per key time and humanoid bone the source gives a world rotation
@@ -83,8 +85,9 @@ class Source:
     """An imported clip: the source armature's rig, its curves and key times."""
 
     def __init__(self, armature, action, slot=None):
-        names = [bone.name for bone in armature.data.bones]
-        self.scheme, mapping = detect.detect_map(names)
+        #: Where the map came from: a scheme name (``"mixamo"``, ``"unreal"``, ...) or
+        #: ``detect.TOPOLOGY``.
+        self.scheme, mapping = detect.armature_map(armature)
         try:
             self.rig = Rig(armature, mapping)
         except PoseError as error:
@@ -310,6 +313,7 @@ def import_clip(armature, path, rig=None):
         return action
     finally:
         _remove_new(before, action)
+        view_layer.update()  # else its object list still holds the removed objects (None)
         scene.render.fps, scene.render.fps_base, scene.frame_start, scene.frame_end = kept
         for obj in view_layer.objects:
             obj.select_set(obj in selected)

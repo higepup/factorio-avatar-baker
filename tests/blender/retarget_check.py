@@ -7,6 +7,9 @@ planted while it is on the ground, exports it to FBX (plus a standing idle and a
 file), then imports the folder onto a target rig with another rest pose (A-pose arms, bent
 knees, facing +Y, other proportions and bone rolls, Unity names, an unmapped tail).
 
+Source rigs are described by ``SourceRig`` (names, facing, size, rest arms, root, extra
+bones); ``retarget_sources_check.py`` reuses it for other rigs.
+
 Checks: one ``mx_<file>`` action per clip, the run in place, planted feet that don't slide
 (once the removed travel is added back, at the target's scale), hips motion scaled by leg
 length, T-pose arms mapped onto A-pose arms, continuous quaternion signs, linear keys, the
@@ -96,8 +99,27 @@ def build(name, joints, axes, roll=0.0):
     return obj
 
 
-def source_joints():
-    """Mixamo names, T-pose. Thigh 0.40, shin 0.42: leg length 0.82."""
+class SourceRig:
+    """How a synthetic source rig is built: bone names, facing, size, arm rest, extras.
+
+    ``names`` maps the Mixamo short names below (``LeftUpLeg``) to the rig's bone names;
+    a short name missing from it isn't built. ``scale`` multiplies every length, the run's
+    included, so the clip is the same in leg lengths. ``arm_angle``: degrees below
+    horizontal of the rest arms (0 = T-pose). ``root``: a bone at the origin above the
+    hips that carries the horizontal travel (root motion), the hips keeping the bob.
+    ``extra``: ``{bone: (parent, head in unscaled character metres)}``, never keyed.
+    """
+
+    def __init__(self, names, axes, scale=1.0, arm_angle=0.0, root=None, extra=None):
+        self.names, self.axes, self.scale = dict(names), axes, scale
+        self.arm_angle, self.root, self.extra = arm_angle, root, dict(extra or {})
+
+    def __getitem__(self, short):
+        return self.names[short]
+
+
+def mixamo_joints():
+    """Mixamo short names, T-pose. Thigh 0.40, shin 0.42: leg length 0.82."""
     j = {
         "Hips": (None, (0, 0, 0.95)),
         "Spine": ("Hips", (0, 0, 1.05)),
@@ -120,7 +142,32 @@ def source_joints():
                 f"{side}ToeBase": (f"{side}Foot", (0.09 * s, 0.13, 0.01)),
             }
         )
-    return {PREFIX + k: (PREFIX + p if p else None, h) for k, (p, h) in j.items()}
+    return j
+
+
+MIXAMO_SOURCE = SourceRig({short: PREFIX + short for short in mixamo_joints()}, SOURCE_AXES)
+
+
+def source_joints(rig=MIXAMO_SOURCE):
+    """``{bone: (parent, head in character metres)}`` of a source rig."""
+    j = mixamo_joints()
+    a = math.radians(rig.arm_angle)
+    for side, s in (("Left", -1), ("Right", 1)):  # turn the arms down by arm_angle
+        shoulder = Vector(j[f"{side}Arm"][1])
+        for short, length in ((f"{side}ForeArm", 0.28), (f"{side}Hand", 0.53)):
+            head = shoulder + Vector((math.cos(a) * s, 0, -math.sin(a))) * length
+            j[short] = (j[short][0], tuple(head))
+    joints = {}
+    if rig.root:
+        joints[rig.root] = (None, (0, 0, 0))
+    for short, (parent, head) in j.items():
+        if short not in rig.names:
+            continue
+        parent = rig[parent] if parent else rig.root
+        joints[rig[short]] = (parent, tuple(x * rig.scale for x in head))
+    for bone, (parent, head) in rig.extra.items():
+        joints[bone] = (parent, tuple(x * rig.scale for x in head))
+    return joints
 
 
 def target_joints(thigh=0.45, shin=0.42):
@@ -195,53 +242,63 @@ def two_bone(hip, ankle, a, b, forward):
     return hip + axis * (a * math.cos(alpha)) + bend * (a * math.sin(alpha))
 
 
-def key_source(obj, run):
+def key_source(obj, run, rig=MIXAMO_SOURCE):
     """Key the source rig: hips travel (run) or stand still (idle), legs planted by IK,
-    arms hanging down and swinging (from the T-pose rest)."""
-    axes = SOURCE_AXES
+    arms hanging down and swinging (from the rest arms)."""
+    axes, k = rig.axes, rig.scale
     bones = obj.data.bones
     rest = {b.name: b.matrix_local.copy() for b in bones}
+    short_of = {name: short for short, name in rig.names.items()}
     up = axes.up
     for frame in range(1, FRAMES + 2):
         p = (frame - 1) / FRAMES
         forward, drop = hips_position(p, run)
-        hips_move = axes.forward * forward + up * drop
-        targets = {}  # bone -> world rotation delta
-        for side, s, phase in (("Left", -1, 0.0), ("Right", 1, 0.5)):
-            hip = rest[f"{PREFIX}{side}UpLeg"].translation + hips_move
+        travel, bob = axes.forward * forward * k, up * drop * k
+        if rig.root:
+            moves = {rig.root: travel, rig["Hips"]: bob}
+        else:
+            moves = {rig["Hips"]: travel + bob}
+        targets = {}  # short name -> world rotation delta
+        for side, phase in (("Left", 0.0), ("Right", 0.5)):
+            hip = rest[rig[f"{side}UpLeg"]].translation + travel + bob
             if run:
                 f, lift, _planted = foot_target(p, phase)
             else:
                 f, lift = 0.0, 0.0
-            ankle = rest[f"{PREFIX}{side}Foot"].translation + axes.forward * f + up * lift
-            knee = two_bone(hip, ankle, 0.40, 0.42, axes.forward)
+            ankle = rest[rig[f"{side}Foot"]].translation + (axes.forward * f + up * lift) * k
+            knee = two_bone(hip, ankle, 0.40 * k, 0.42 * k, axes.forward)
             down = -up
             targets[f"{side}UpLeg"] = down.rotation_difference(knee - hip)
             targets[f"{side}Leg"] = down.rotation_difference(ankle - knee)
             swing = math.radians(30) * math.sin(2 * math.pi * (p + phase)) if run else 0.0
             arm = Matrix.Rotation(swing, 3, axes.right) @ (-up)  # hanging, swung
-            out_dir = axes.right * s  # the T-pose rest direction
+            out_dir = (
+                rest[rig[f"{side}ForeArm"]].translation - rest[rig[f"{side}Arm"]].translation
+            ).normalized()  # the rest arm's direction
             targets[f"{side}Arm"] = out_dir.rotation_difference(arm)
             targets[f"{side}ForeArm"] = out_dir.rotation_difference(arm)
             targets[f"{side}Hand"] = out_dir.rotation_difference(arm)
-        posed = {}
+        posed, deltas = {}, {}
         for bone in obj.data.bones:  # parents come first
             name = bone.name
-            short = name[len(PREFIX) :]
             if bone.parent is None:
                 chain = rest[name].copy()
             else:
                 parent = bone.parent.name
                 chain = posed[parent] @ rest[parent].inverted() @ rest[name]
-            position = chain.translation + (hips_move if short == "Hips" else Vector())
-            delta = targets.get(short, Quaternion())
+            position = chain.translation + moves.get(name, Vector())
+            if name in rig.extra:  # fingers and leaf bones turn with their parent
+                delta = deltas[bone.parent.name]
+            else:
+                delta = targets.get(short_of.get(name), Quaternion())
+            deltas[name] = delta
             rotation = delta @ rest[name].to_quaternion()
             matrix = Matrix.Translation(position) @ rotation.to_matrix().to_4x4()
             posed[name] = matrix
             pose_bone = obj.pose.bones[name]
             pose_bone.matrix_basis = chain.inverted() @ matrix
             pose_bone.keyframe_insert("rotation_quaternion", frame=frame)
-            if short == "Hips":
+            if name in moves:
                 pose_bone.keyframe_insert("location", frame=frame)
 
 
@@ -282,9 +339,10 @@ def export_clip(obj, action, path):
     assert result == {"FINISHED"}, result
 
 
-def make_clips(folder):
+def make_clips(folder, rig=MIXAMO_SOURCE, prefix="", broken=True):
+    """Export ``<prefix>Running.fbx`` and ``<prefix>Idle.fbx`` from a fresh file."""
     bpy.ops.wm.read_homefile(use_empty=True)
-    source = build("mixamo", source_joints(), SOURCE_AXES)
+    source = build("source", source_joints(rig), rig.axes)
     skin(source)
     source.animation_data_create()
     actions = {}
@@ -292,12 +350,13 @@ def make_clips(folder):
         action = bpy.data.actions.new(name)
         source.animation_data.action = action
         source.animation_data.action_slot = None
-        key_source(source, run)
+        key_source(source, run, rig)
         actions[name] = action
     for name, action in actions.items():
-        export_clip(source, action, folder / f"{name}.fbx")
-    (folder / "Broken.fbx").write_bytes(b"not an fbx file")
-    (folder / "notes.txt").write_text("not a clip")
+        export_clip(source, action, folder / f"{prefix}{name}.fbx")
+    if broken:
+        (folder / "Broken.fbx").write_bytes(b"not an fbx file")
+        (folder / "notes.txt").write_text("not a clip")
 
 
 # --- checks ------------------------------------------------------------------------------------

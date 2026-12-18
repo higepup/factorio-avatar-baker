@@ -85,8 +85,8 @@ motion/
                        user's action or the built-in (decision 0013)
   props.py             Scene.factorio_avatar_baker_actions: an Action pointer per animation
   operators.py         make_builtin_poses, import_clips
-  retarget.py          FBX clips → mx_<file> actions via world-space rest-relative rotations
-                       (decisions 0006, 0017)
+  retarget.py          FBX clips (any mapped rig) → mx_<file> actions via world-space rest-relative rotations
+                       (decisions 0006, 0017, 0021)
   sample.py            action frame range → N evenly spaced sample times (plain floats);
                        loops leave out the end frame, once-only ends on it (contract.md)
 render/

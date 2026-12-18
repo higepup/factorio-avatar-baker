@@ -259,7 +259,9 @@ GPL-3.0), Godot's BoneMap auto-mapper (MIT) for the algorithm.
 
 ## Retargeting (built: `motion/retarget.py`, [motion.md](motion.md#clips--actions-retargetpy))
 
-For each mapped bone, in the target armature's space:
+The source rig is mapped exactly like an avatar (`detect.armature_map`: names, then shape;
+[0021](decisions/0021-clip-source-mapped-like-avatar.md)). For each mapped bone, in the
+target armature's space:
 
 ```
 qc      = facing frame of target × inverse(facing frame of source)   # from the hip/leg positions

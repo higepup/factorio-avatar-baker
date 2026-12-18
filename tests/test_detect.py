@@ -465,3 +465,24 @@ def test_an_armature_bone_maps_once():
     assert index == {("left", "hand"): "Hand.L"}
     mapping = detect.match_scheme({"leftHand": ("hand",), "leftLowerArm": ("hand",)}, index)
     assert mapping == {"leftHand": "Hand.L"}
+
+
+def test_quaternius_ual_names_map_with_the_unreal_scheme():
+    # The Universal Animation Library rig (bundled clips): Unreal-style names, a root above
+    # the pelvis, *_04_leaf_* finger tips and ball_leaf_* toe tips.
+    names = ["root", "pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head"]
+    for s in ("l", "r"):
+        names += [f"{part}_{s}" for part in ("clavicle", "upperarm", "lowerarm", "hand")]
+        for finger in ("index", "middle", "pinky", "ring", "thumb"):
+            names += [f"{finger}_0{n}_{s}" for n in (1, 2, 3)] + [f"{finger}_04_leaf_{s}"]
+        names += [f"{part}_{s}" for part in ("thigh", "calf", "foot", "ball", "ball_leaf")]
+    scheme, mapping = detect.detect_map(names)
+    assert scheme == "unreal"
+    assert not humanoid.missing_required(mapping)
+    assert len(mapping) == 52
+    assert mapping["hips"] == "pelvis" and mapping["upperChest"] == "spine_03"
+    assert mapping["head"] == "Head" and mapping["leftToes"] == "ball_l"
+    assert mapping["rightThumbMetacarpal"] == "thumb_01_r"
+    assert mapping["leftLittleDistal"] == "pinky_03_l"
+    assert "root" not in mapping.values()
+    assert not any("leaf" in name for name in mapping.values())
