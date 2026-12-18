@@ -14,8 +14,14 @@ Researched for Factorio 2.1 with Space Age. Marked *unverified* where sources di
 - Required locale: `[entity-name]` / `[entity-description]` for `character-<id>` and
   `character-<id>-corpse`; `[string-mod-setting]` / `[string-mod-setting-description]` for
   `skins-factored-selected-skin-<id>`.
-- info.json dependency: `skins-factored >= 1.3.0` (prototype used `>= 1.4.0`), plus `? space-age` for the mech tier.
-- One mod may register several skins; we use one skin per mod.
+- info.json: `factorio_version` `2.1`, dependency `skins-factored >= 1.4.0` (its first 2.1 release,
+  July 2026; current skin mods on the portal use 2.1), plus `? space-age` for the mech tier.
+  Checked against the skins-factored 1.4.0 release (its README, `settings.lua`, `data.lua`):
+  `factorio_version` 2.1, `schema_version` 2, `icon` and `armor_animations` required, the
+  locale keys above. Its skin-id check is `^[%w_-]+$`, at most 171 characters, not `engineer`.
+- skins-factored replaces `character.animations` with the skin's list as given: per-tier
+  vanilla extras (the mech tier's smoke settings) are not filled in for the skin.
+- One mod may register several skins; we use one skin per mod. Our files: [mod.md](mod.md).
 
 ## CharacterArmorAnimation
 
