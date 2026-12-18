@@ -31,3 +31,4 @@ Consequences: what this makes easy / hard
 | [0016](0016-render-passes.md) | Render passes: border crop on a fixed frame, catcher shadow read back, engine objects |
 | [0017](0017-clip-import.md) | Clip import: Blender's FBX importer, the clip evaluated from its curves, legs as the scale, re-import in place |
 | [0018](0018-topology-fallback.md) | Topology fallback: mirrored limb pairs, facing from the feet, last resort after names |
+| [0019](0019-texture-finder-by-name.md) | Texture finder: exact names in four steps, a tie is reported, working copy only |
