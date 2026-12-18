@@ -245,3 +245,21 @@ def test_writer_rejects_bad_arrays(pixels):
 def test_writer_rejects_unknown_filter():
     with pytest.raises(png.PngError, match="filter"):
         png.encode_png(_sprite(2, 2), row_filter="best")
+
+
+def test_blank_png():
+    data = png.blank_png(300, 7)
+    assert png.png_size(data) == (300, 7)
+    assert (png.decode_png(data) == 0).all()
+    assert png.decode_png(data).shape == (7, 300, 4)
+    assert len(png.blank_png(3520, 7680)) < 100_000  # streamed zeros compress to little
+    with pytest.raises(png.PngError):
+        png.blank_png(0, 5)
+
+
+def test_png_size(tmp_path):
+    path = tmp_path / "a.png"
+    png.write_png(path, _sprite(37, 53))
+    assert png.read_png_size(path) == (53, 37)
+    with pytest.raises(png.PngError, match="signature"):
+        png.png_size(b"GIF89a" + bytes(30))

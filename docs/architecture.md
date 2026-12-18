@@ -1,7 +1,7 @@
 # Architecture (planned)
 
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
-`contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), the working copy
+`contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), `output/sheets.py` ([sheets.md](sheets.md)), the working copy
 (`rig/working_copy.py`, `rig/operators.py`), the armature pick and stored bone map with the
 known Mixamo/CATS names (`rig/bone_map.py`, `rig/props.py`; [bone-mapping.md](bone-mapping.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the worker launch in
@@ -74,7 +74,8 @@ render/
   passes.py            colour pass, shadow pass, engine shims (EEVEE/Cycles)
   workers.py           background Blender processes, job files, resume, progress file
 output/
-  sheets.py            pack frames, shadow mask/despeckle, stand-in sheets (numpy + PNG writer)
+  sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,
+                       sheet size checker (sheets.md, decision 0011)
   png.py               minimal PNG read/write (zlib + numpy), no Pillow
   mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale, zip
 ui/

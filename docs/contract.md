@@ -52,7 +52,7 @@ frame folder. Render writes it, output reads it; nothing else builds frame names
 
 ## Sheet layout
 
-`contract/layout.py` places frames in sheets; output packs by it and writes the Lua fields
+`contract/layout.py` places frames in sheets; output packs by it ([sheets.md](sheets.md)) and writes the Lua fields
 from it. `layer_layout(tier, animation, layer)` sizes frames by the layer's crop box;
 `sheet_layout(width, height, frames, directions)` is the general form. Both return a
 `SheetLayout`: `line_length` (columns), `lines_per_file` (rows per file), `file_count`,

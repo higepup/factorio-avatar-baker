@@ -8,6 +8,9 @@ into `bpy.data`.
 
 - `encode_png(pixels, *, row_filter="adaptive", level=6) -> bytes`, `write_png(path, pixels, ...)`
 - `decode_png(data, *, keep_16bit=False) -> ndarray`, `read_png(path, ...)`
+- `blank_png(width, height) -> bytes`: fully transparent image (grey + alpha), streamed
+  through zlib without a full-size array; used for stand-in sheets.
+- `png_size(data)`, `read_png_size(path) -> (width, height)`: from the IHDR header only.
 - `PngError` (a `ValueError`) for anything it can't read or write.
 
 Arrays are `(height, width, channels)` with row 0 at the **top** (PNG order). Blender's
