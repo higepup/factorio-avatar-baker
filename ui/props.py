@@ -3,6 +3,8 @@
 
 - ``Scene.factorio_avatar_baker_preview``: what Preview Pose shows (tier, animation,
   facing, frame). Read by attribute; ``scene["..."]`` doesn't see it on 5.0+.
+- ``Scene.factorio_avatar_baker_output``: the mod (character name, mod name, skin id,
+  title), its output folder and the number of render workers.
 """
 
 import bpy
@@ -11,6 +13,10 @@ from ..contract.animations import TIERS
 from .preview import DEFAULT_FACING, FACINGS, all_preview_animations, preview_animations
 
 SCENE_PREVIEW = "factorio_avatar_baker_preview"
+SCENE_OUTPUT = "factorio_avatar_baker_output"
+
+#: Output folder default: next to the working copy.
+DEFAULT_OUTPUT_DIR = "//factorio_mods"
 
 #: name → stable enum number (index over all tiers), so a pick survives a tier switch.
 _NUMBERS = {name: i for i, name in enumerate(all_preview_animations())}
@@ -61,15 +67,66 @@ class FACTORIO_AVATAR_BAKER_PG_preview(bpy.types.PropertyGroup):
     )
 
 
+class FACTORIO_AVATAR_BAKER_PG_output(bpy.types.PropertyGroup):
+    """The mod a render writes, and how it renders"""
+
+    character_name: bpy.props.StringProperty(
+        name="Character",
+        description="In-game name of the character; the mod name, skin id and title are made "
+        "from it when left empty",
+    )
+    mod_name: bpy.props.StringProperty(
+        name="Mod Name",
+        description="Factorio mod name (4-49 letters, digits, - or _). Empty: <character>"
+        "-character",
+    )
+    skin_id: bpy.props.StringProperty(
+        name="Skin ID",
+        description="skins-factored skin id (lower-case letters, digits, - or _). Empty: made "
+        "from the character name",
+    )
+    title: bpy.props.StringProperty(
+        name="Title",
+        description="Title in Factorio's mod list. Empty: <character> character skin",
+    )
+    output_dir: bpy.props.StringProperty(
+        name="Output Folder",
+        description="Folder the mod folder is written into (the mod folder is named after the "
+        "mod)",
+        subtype="DIR_PATH",
+        default=DEFAULT_OUTPUT_DIR,
+    )
+    workers: bpy.props.IntProperty(
+        name="Workers",
+        description="Background Blenders that render at the same time. Each loads the whole "
+        "file: lower it if memory runs out",
+        default=2,
+        min=1,
+        soft_max=8,
+        max=32,
+    )
+
+
+_CLASSES = (FACTORIO_AVATAR_BAKER_PG_preview, FACTORIO_AVATAR_BAKER_PG_output)
+
+
 def register():
-    bpy.utils.register_class(FACTORIO_AVATAR_BAKER_PG_preview)
+    for cls in _CLASSES:
+        bpy.utils.register_class(cls)
     setattr(
         bpy.types.Scene,
         SCENE_PREVIEW,
         bpy.props.PointerProperty(type=FACTORIO_AVATAR_BAKER_PG_preview),
     )
+    setattr(
+        bpy.types.Scene,
+        SCENE_OUTPUT,
+        bpy.props.PointerProperty(type=FACTORIO_AVATAR_BAKER_PG_output),
+    )
 
 
 def unregister():
+    delattr(bpy.types.Scene, SCENE_OUTPUT)
     delattr(bpy.types.Scene, SCENE_PREVIEW)
-    bpy.utils.unregister_class(FACTORIO_AVATAR_BAKER_PG_preview)
+    for cls in reversed(_CLASSES):
+        bpy.utils.unregister_class(cls)

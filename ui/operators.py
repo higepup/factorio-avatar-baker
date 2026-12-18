@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Operators of the panel that no other area has: outfit Save/Load per tier and Preview
-Pose. The panel's other buttons are the rig and motion operators. Only Blender imports this
-module (it needs bpy)."""
+"""Operators of the panel that no other area has: outfit Save/Load per tier, Preview Pose,
+and Render / Stop / Write Mod. The panel's other buttons are the rig and motion operators.
+Only Blender imports this module (it needs bpy)."""
+
+from pathlib import Path
 
 import bpy
 
 from ..contract.animations import TIERS, animation, tier
 from ..motion.actions import PoseError
+from ..output.mod import ModError
 from ..render import look
 from ..render import scene as render_scene
 from ..render.passes import PassError
 from ..rig.bone_map import missing_required
+from ..rig.working_copy import copy_of
+from . import render as render_ui
 from .preview import clamp_frame, direction_for, facing_heading, preview_range
-from .props import SCENE_PREVIEW, animation_of
+from .props import SCENE_OUTPUT, SCENE_PREVIEW, animation_of
 
 _TIER_ITEMS = [(t.id, t.label, f"The {t.label} tier") for t in TIERS]
 
@@ -149,10 +154,171 @@ def _look_through_camera(context):
         space.region_3d.view_perspective = "CAMERA"
 
 
+# --- render ---------------------------------------------------------------------------------
+
+ALL_TIERS = "ALL"
+
+
+def _tick():
+    """``bpy.app.timers`` callback: advances the session, redraws the sidebars."""
+    session = render_ui.current
+    busy = session is not None and session.tick()
+    _redraw()
+    return render_ui.TICK if busy else None
+
+
+def _redraw():
+    wm = getattr(bpy.context, "window_manager", None)
+    for window in getattr(wm, "windows", ()):
+        for area in window.screen.areas:
+            if area.type == "VIEW_3D":
+                area.tag_redraw()
+
+
+def _follow(session):
+    render_ui.current = session
+    if not bpy.app.timers.is_registered(_tick):
+        bpy.app.timers.register(_tick, first_interval=render_ui.TICK, persistent=True)
+
+
+def file_changed() -> bool:
+    """Unsaved changes in the open file (``bpy.data.is_dirty``). Headless Blender reports
+    every file as changed, so tests replace this."""
+    return bpy.data.is_dirty
+
+
+def _output(context):
+    """``(ModSpec, mod folder, frame folder)`` of the scene's settings; raises ``ModError``
+    with a message for the user."""
+    settings = getattr(context.scene, SCENE_OUTPUT)
+    spec = render_ui.mod_spec(settings.character_name, settings.mod_name, settings.skin_id,
+                              settings.title)
+    if not bpy.data.filepath:
+        raise ModError("Save the file first (Make Factorio Copy)")
+    if not settings.output_dir.strip():
+        raise ModError("Pick an output folder")
+    folder = Path(bpy.path.abspath(settings.output_dir)).resolve()
+    return spec, folder / spec.name, render_ui.frames_dir(bpy.data.filepath)
+
+
+class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
+    """Render the avatar's sprites in background Blenders, then pack the sheets and write the
+    mod folder. Frames already rendered from the same saved file are kept"""
+
+    bl_idname = "factorio_avatar_baker.render"
+    bl_label = "Render"
+    bl_options = {"REGISTER"}  # no undo push: that would mark the file changed
+
+    tier: bpy.props.EnumProperty(
+        name="Tier",
+        items=[(ALL_TIERS, "Everything", "Every tier")] + _TIER_ITEMS,
+        default=ALL_TIERS,
+    )
+
+    def execute(self, context):
+        from ..render import workers
+
+        scene = context.scene
+        if render_ui.busy():
+            self.report({"ERROR"}, "A render is running: one at a time (Stop it first)")
+            return {"CANCELLED"}
+        try:
+            spec, mod_dir, frame_dir = _output(context)
+        except ModError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        if not copy_of(bpy.data.scenes):
+            self.report({"ERROR"}, "Render works in the Factorio copy: Make Factorio Copy first")
+            return {"CANCELLED"}
+        armature = render_scene.armature_of(scene)
+        if armature is None:
+            self.report({"ERROR"}, "No armature picked: map the bones first")
+            return {"CANCELLED"}
+        missing = missing_required(armature)
+        if missing:
+            self.report({"ERROR"}, f"Map the bones first; missing: {', '.join(missing)}")
+            return {"CANCELLED"}
+
+        # The children render the saved file. Save only when needed: an unchanged file keeps
+        # its source token, so frames already rendered are kept (resume).
+        built = render_scene.CAMERA in render_scene.own_objects(scene)
+        if file_changed() or not built:
+            render_scene.build(scene, armature)
+            bpy.ops.wm.save_mainfile()
+        blend = bpy.data.filepath
+        source = workers.source_token(blend, workers.external_files())
+        tiers = None if self.tier == ALL_TIERS else [self.tier]
+        units = workers.select_units(tiers=tiers)
+        label = "Everything" if tiers is None else tier(self.tier).label
+        command = None if render_ui.child_command is None else render_ui.child_command(blend)
+        settings = getattr(scene, SCENE_OUTPUT)
+        try:
+            job = workers.start_render(frame_dir, units, settings.workers, source, blend=blend,
+                                       scene=scene.name, command=command)
+        except workers.RenderBusy as error:
+            job = workers.attach(frame_dir)
+            if job is None or not workers.render_running(frame_dir):
+                self.report({"ERROR"}, str(error))
+                return {"CANCELLED"}
+            label = "Earlier render"
+            self.report({"INFO"}, "A render started earlier is still running: following it")
+        else:
+            self.report({"INFO"}, f"Rendering {label.lower()} with {len(job.processes)} "
+                                  f"worker(s) into {frame_dir}")
+        _follow(render_ui.RenderSession(frame_dir, mod_dir, spec, label, job))
+        return {"FINISHED"}
+
+
+class FACTORIO_AVATAR_BAKER_OT_stop_render(bpy.types.Operator):
+    """Stop the render after each worker's current frame; Render resumes it later"""
+
+    bl_idname = "factorio_avatar_baker.stop_render"
+    bl_label = "Stop"
+    bl_options = {"REGISTER"}
+
+    def execute(self, context):
+        session = render_ui.current
+        if session is None or session.phase != render_ui.RENDERING:
+            self.report({"WARNING"}, "No render is running")
+            return {"CANCELLED"}
+        session.stop()
+        self.report({"INFO"}, "Stopping after the current frames")
+        return {"FINISHED"}
+
+
+class FACTORIO_AVATAR_BAKER_OT_write_mod(bpy.types.Operator):
+    """Pack the frames already rendered and write the mod folder, without rendering (e.g.
+    after changing the title)"""
+
+    bl_idname = "factorio_avatar_baker.write_mod"
+    bl_label = "Write Mod"
+    bl_options = {"REGISTER"}
+
+    def execute(self, context):
+        if render_ui.busy():
+            self.report({"ERROR"}, "A render is running: wait for it to finish")
+            return {"CANCELLED"}
+        try:
+            spec, mod_dir, frame_dir = _output(context)
+        except ModError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        if not frame_dir.is_dir():
+            self.report({"ERROR"}, "Nothing rendered yet: press Render first")
+            return {"CANCELLED"}
+
+        _follow(render_ui.RenderSession(frame_dir, mod_dir, spec, "Write Mod"))
+        self.report({"INFO"}, f"Writing {mod_dir}")
+        return {"FINISHED"}
+
+
 _CLASSES = (
     FACTORIO_AVATAR_BAKER_OT_save_outfit,
     FACTORIO_AVATAR_BAKER_OT_load_outfit,
     FACTORIO_AVATAR_BAKER_OT_preview_pose,
+    FACTORIO_AVATAR_BAKER_OT_render,
+    FACTORIO_AVATAR_BAKER_OT_stop_render,
+    FACTORIO_AVATAR_BAKER_OT_write_mod,
 )
 
 
@@ -162,5 +328,7 @@ def register():
 
 
 def unregister():
+    if bpy.app.timers.is_registered(_tick):
+        bpy.app.timers.unregister(_tick)
     for cls in reversed(_CLASSES):
         bpy.utils.unregister_class(cls)

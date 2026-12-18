@@ -43,6 +43,7 @@ __all__ = [
     "lua_files",
     "mod_folder_name",
     "placeholder_icon",
+    "release_version",
     "settings_lua",
     "sheet_dir",
     "text_files",
@@ -404,6 +405,44 @@ def placeholder_icon(size: int = ICON_SIZE) -> np.ndarray:
     px = np.zeros((size, size, 4), np.uint8)
     px[mask] = (150, 150, 150, 255)
     return px
+
+
+# --- version -----------------------------------------------------------------------------
+
+
+def _bump(version: str) -> str:
+    major, minor, _patch = (int(part) for part in version.split("."))
+    return f"{major}.{minor + 1}.0"
+
+
+def release_version(spec: ModSpec, mod_dir) -> tuple[str, str | None]:
+    """The version to write into ``mod_dir``: ``(version, previous)``.
+
+    The mod folder keeps its version while the Lua the spec gives is byte-identical to the
+    Lua already there (re-rendering only changes sprites, so the multiplayer check still
+    passes; decision 0003). ``previous`` is then ``None``. If the Lua differs (a contract or
+    skin id change, a file edited by hand or missing), the minor version is bumped and
+    ``previous`` is the old version, for a loud report. A folder without a readable
+    ``info.json`` of the same mod name starts at ``spec.version``.
+    """
+    mod_dir = Path(mod_dir)
+    try:
+        info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return spec.version, None
+    if not isinstance(info, dict) or info.get("name") != spec.name:
+        return spec.version, None
+    old = info.get("version")
+    if not isinstance(old, str) or not _VERSION.fullmatch(old):
+        return spec.version, None
+    for rel, text in lua_files(spec).items():
+        try:
+            same = (mod_dir / rel).read_bytes() == text.encode("utf-8")
+        except OSError:
+            same = False
+        if not same:
+            return _bump(old), old
+    return old, None
 
 
 # --- writing -----------------------------------------------------------------------------
