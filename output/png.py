@@ -14,7 +14,16 @@ import zlib
 
 import numpy as np
 
-__all__ = ["PngError", "decode_png", "encode_png", "read_png", "write_png"]
+__all__ = [
+    "PngError",
+    "blank_png",
+    "decode_png",
+    "encode_png",
+    "png_size",
+    "read_png",
+    "read_png_size",
+    "write_png",
+]
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -111,6 +120,26 @@ def write_png(path, pixels, **options) -> None:
     """Write ``pixels`` to ``path``; options as for :func:`encode_png`."""
     with open(path, "wb") as f:
         f.write(encode_png(pixels, **options))
+
+
+def blank_png(width: int, height: int, *, level: int = 9) -> bytes:
+    """A fully transparent ``width`` × ``height`` PNG (grey + alpha, 8-bit, filter None).
+
+    Streams zero rows through zlib, so even an 8192 × 8192 image needs no full-size array.
+    """
+    if width < 1 or height < 1:
+        raise PngError("PNG images need at least one pixel")
+    row = bytes(1 + width * 2)  # filter byte 0 + (grey, alpha) zeros
+    compressor = zlib.compressobj(level)
+    rows_per_step = max(1, (1 << 20) // len(row))
+    parts = []
+    for start in range(0, height, rows_per_step):
+        parts.append(compressor.compress(row * min(rows_per_step, height - start)))
+    parts.append(compressor.flush())
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, _COLOR_TYPE[2], 0, 0, 0)
+    return b"".join(
+        [SIGNATURE, _chunk(b"IHDR", ihdr), _chunk(b"IDAT", b"".join(parts)), _chunk(b"IEND", b"")]
+    )
 
 
 # --- reading -----------------------------------------------------------------------------
@@ -264,6 +293,22 @@ def decode_png(data: bytes, *, keep_16bit: bool = False) -> np.ndarray:
     if maximum == 65535:
         return ((rgba.astype(np.uint32) * 255 + 32767) // 65535).astype(np.uint8)
     return rgba.astype(np.uint8)
+
+
+def png_size(data: bytes) -> tuple[int, int]:
+    """``(width, height)`` from the IHDR chunk; reads nothing past the header."""
+    if len(data) < 24 or data[:8] != SIGNATURE:
+        raise PngError("not a PNG file (bad signature)")
+    if data[12:16] != b"IHDR":
+        raise PngError("first chunk is not IHDR")
+    width, height = struct.unpack_from(">II", data, 16)
+    return width, height
+
+
+def read_png_size(path) -> tuple[int, int]:
+    """``(width, height)`` of the PNG at ``path``, reading only its first 24 bytes."""
+    with open(path, "rb") as f:
+        return png_size(f.read(24))
 
 
 def read_png(path, **options) -> np.ndarray:
