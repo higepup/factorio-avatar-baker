@@ -2,7 +2,8 @@
 """Bone detection by name: normalised names and naming-scheme tables. No bpy at import.
 
 An armature that carries the VRM add-on's humanoid map is mapped from that data first
-(:func:`armature_map`, ``rig/vrm_addon.py``); everything else is mapped by name.
+(:func:`armature_map`, ``rig/vrm_addon.py``); everything else is mapped by name. When neither
+maps every required bone, the skeleton's shape is the last resort (``rig/topology.py``).
 
 Exact names come first (``bone_map.known_map``). When those don't map every required bone,
 each bone name is normalised (:func:`normalise`) and matched against the scheme tables in
@@ -21,11 +22,14 @@ import unicodedata
 from types import MappingProxyType
 
 from ..contract import humanoid
-from . import bone_map
+from . import bone_map, topology
 from .vrm_addon import vrm_addon_humanoid
 
 #: Source name :func:`armature_map` returns for a map read from the VRM add-on's data.
 VRM_ADDON = "vrm_addon"
+
+#: Source name :func:`armature_map` returns for a map found by skeleton shape.
+TOPOLOGY = "topology"
 
 LEFT, RIGHT = humanoid.LEFT_PREFIX, humanoid.RIGHT_PREFIX
 
@@ -422,8 +426,19 @@ def armature_map(armature) -> tuple[str | None, dict[str, str]]:
 
     The VRM add-on's stored map (source :data:`VRM_ADDON`) wins when it maps every required
     bone, or at least as well as the names do; otherwise :func:`detect_map` (source = scheme).
+    When that still misses a required bone, the skeleton-shape map (source :data:`TOPOLOGY`,
+    ``topology.topology_map``) replaces it if it scores better. Sources are never mixed.
     """
     data = bone_map._armature_data(armature)
+    source, mapping = _vrm_or_names(data)
+    if humanoid.missing_required(mapping):
+        shape = topology.topology_map(topology.bones_from_armature(data), _is_helper)
+        if _score(shape.mapping) > _score(mapping):
+            return TOPOLOGY, shape.mapping
+    return source, mapping
+
+
+def _vrm_or_names(data) -> tuple[str | None, dict[str, str]]:
     vrm_map = vrm_addon_humanoid(data)
     if vrm_map and not humanoid.missing_required(vrm_map):
         return VRM_ADDON, vrm_map
@@ -431,6 +446,18 @@ def armature_map(armature) -> tuple[str | None, dict[str, str]]:
     if vrm_map and _score(vrm_map) >= _score(mapping):
         return VRM_ADDON, vrm_map
     return scheme, mapping
+
+
+def _is_helper(name) -> bool:
+    """IK, twist, ORG-/MCH- bones and the like, by name (:func:`normalise`)."""
+    return normalise(name) is None
+
+
+def digitigrade_legs(armature, mapping) -> tuple[str, ...]:
+    """Sides (``"left"``, ``"right"``) whose mapped leg has extra segments before the foot
+    (``topology.digitigrade_legs``), for a map from any source."""
+    data = bone_map._armature_data(armature)
+    return topology.digitigrade_legs(topology.bones_from_armature(data), mapping, _is_helper)
 
 
 def apply_detected_map(armature) -> tuple[str | None, dict[str, str]]:

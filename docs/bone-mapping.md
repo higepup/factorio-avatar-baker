@@ -186,14 +186,71 @@ Headless testing notes: enable the add-on with `bpy.ops.preferences.addon_enable
 with a restrictive licence import as `CANCELLED`; the add-on leaves a thread that keeps a
 `bpy` process from exiting, so end test scripts with `os._exit`.
 
-## Detection order (3, 4 planned)
+## Topology fallback (built)
+
+`rig/topology.py` (no bpy; [decision 0016](decisions/0016-topology-fallback.md)). Input: a
+`Bone(name, parent, head, tail, deform)` list in armature space; `bones_from_armature(data)`
+reads `head_local`, `tail_local`, `parent`, `use_deform` (`[]` if bones have no positions).
+`topology_map(bones, is_helper)` → `TopologyMap(mapping, facing, digitigrade)`:
+
+1. **Kept bones:** deform bones that `is_helper` doesn't flag (detect passes
+   `normalise(name) is None`: IK, twist, ORG-/MCH-). Children of a skipped bone hang off its
+   nearest kept ancestor. Centre line = median X of the heads; size = bounding-box diagonal.
+2. **Limb pairs:** at each bone, the best pair of children (subtrees of ≥ 2 bones) that mirror
+   each other: mean X on opposite sides, each ≥ 2 % of the size off centre, offsets within
+   25 %, mean Y/Z within 10 % of the size, reach (farthest head/tail from the branch bone)
+   within 70 %. **Arms** = the farthest-reaching pair whose main chains both end in a hand
+   (finger fan-out, step 8); **legs** = the farthest other pair, not inside the arms and not
+   branching off below the arms' branch bone (so twin tails or ears don't count).
+3. **Hips** = lowest common ancestor of the two branch bones (MMD-style 下半身 beside
+   上半身: the bone above both). Rigs without fingers: the two farthest-reaching pairs that
+   don't contain each other; legs = the pair whose branch is nearer the hips, on a tie the
+   other branch also carries a long central child (neck).
+4. **Up** = hips head → arm branch head. A limb's **main chain** follows, at each bone, the
+   child reaching farthest. Segments run head to next head (imported tails point anywhere).
+5. **Legs:** a first bone shorter than half the next is a hip joint and skipped (CMU
+   `LHipJoint`). Upper, lower; then each next bone whose head is ≥ `ANKLE_HEIGHT` (20 %) of the
+   leg's height above its lowest joint, that runs more down than across and is ≥ 25 % of the
+   lower leg is an **extra segment** (digitigrade, left unmapped); then foot, toes (a toe end
+   bone counts as toes when there is nothing else).
+6. **Facing:** the horizontal vector from each ankle to its farthest foot/toe joint, summed,
+   without its up and X parts. Feet straight down: Blender's front (X × up: -Y when Z is up).
+   `facing` = the dominant axis (`"-Y"`, `"+Y"`, `"+Z"` for Y-up FBX data).
+   **Left** = up × forward: a limb whose mean X has that vector's X sign is the left one.
+7. **Spine:** bones from hips (excluded) to the arm branch: spine, chest, then the last is
+   upperChest (extras in between unmapped). **Head:** the central child of the arm branch
+   whose head is above it (the farthest reaching), followed while it has one child; the head is where it branches (eyes, hair), else
+   the second bone; the first bone, if not the head, is the neck. **Eyes:** the mirrored pair
+   of short head children farthest forward (≥ 0.5 % of the size off centre). No jaw.
+8. **Arms:** the hand is the first bone (index ≥ 2) with ≥ 3 child chains of ≥ 2 bones (finger
+   fan-out); without fingers, upper/lower arm are the longest neighbouring pair. Before the
+   hand: lowerArm, upperArm, shoulder (bones before that unmapped).
+9. **Fingers:** up to 5 chains (farthest reaching); thumb = farthest forward (palms down), the
+   rest index → little going back. Thumb: metacarpal, proximal, distal; others: proximal,
+   intermediate, distal, skipping a palm bone that starts at the wrist (chains of ≥ 4).
+
+`digitigrade_legs(bones, mapping, is_helper)`: the leg rule of step 5 from the mapped upper
+legs (up = hips → head or the highest mapped spine bone), for a map from **any** source.
+`detect.digitigrade_legs(armature, mapping)` wraps it; Map Bones adds a warning
+"digitigrade legs (left, right): mapping still works, results may need tweaks".
+
+Tests: `tests/test_topology.py` (synthetic skeletons from `tests/fixtures/skeleton.py`:
+random names, facing -Y/+Y/Y-up, T/A-pose, digitigrade, no fingers/shoulders/neck, MMD split,
+extras: root, IK, end bones, twist leaf, breasts, skirt, tail, hair), and
+`tests/blender/topology_check.py` (the same skeletons as real armatures through Map Bones).
+
+Not handled (needs a fix in the mapping UI): twist bones inside a chain with unknown names
+(they shift arm/leg parts), palms not facing down (thumb pick), on rigs without fingers wings or
+hair pairs that reach farther than the arms, a toe end bone mapped as toes.
+
+## Detection order (4 planned)
 
 1. **VRM add-on data:** [above](#vrm-add-on-humanoid-data-built) (built). Trusted when it maps
    the required bones, or at least as many as the names do.
 2. **Name tables:** exact, then normalised: [name detection](#name-detection-built) (built).
-3. **Topology fallback:** hips = first bone below the root with 2 chains down and 1 up;
-   legs = down chains; spine = up chain to the 3-way branch; arms = sideways branches,
-   hand = where 5 children fan out; left/right by X after detecting facing (foot direction).
+3. **Topology fallback:** [above](#topology-fallback-built) (built). `armature_map` uses it
+   (source `detect.TOPOLOGY` = `"topology"`) only when 1–2 miss a required bone and it
+   scores better (required, then all bones). Never mixed with names.
 4. **Show the result**, let the user fix it, store it on the armature.
 
 Reusable sources (GPL-compatible, keep attribution): CATS plugin bone tables (MIT, checked; credited in `NOTICE`),
@@ -222,6 +279,8 @@ target  = qc × source_pose × inverse(source_rest) × inverse(qc) × target_ref
 - Extra spine bones: map spine/chest/upperChest by count; unmapped middle bones stay at rest
   (world-space retarget absorbs it). Spreading the rotation over several bones would be smoother.
 - Missing shoulders: their rotation ends up in the upper arm (fine with world-space retarget).
-- Digitigrade legs: 4 segments; no reliable auto-detection. Warn the user.
+- Digitigrade legs: an extra steep segment between lower leg and foot, detected by height
+  ([topology fallback](#topology-fallback-built), step 5); Map Bones warns. The extra bone stays
+  unmapped (rest pose relative to the lower leg).
 - FBX: 0.01 unit scale and 90° X rotation on import. Compare positions as ratios.
 - Facing: detect, never assume. The prototype's avatar faced +Y in armature space; Mixamo faces -Y.

@@ -28,3 +28,4 @@ Consequences: what this makes easy / hard
 | [0013](0013-builtin-poses-and-action-setting.md) | Built-in poses over a reference pose; the action per animation as Action pointers on the scene |
 | [0014](0014-name-detection-schemes.md) | Name detection: normalised `(side, key)` per name, a candidate list per scheme, exact names first |
 | [0015](0015-vrm-addon-map-first.md) | VRM add-on map first, read from its stored data (with or without the add-on) |
+| [0016](0016-topology-fallback.md) | Topology fallback: mirrored limb pairs, facing from the feet, last resort after names |
