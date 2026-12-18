@@ -16,6 +16,9 @@ box sizes and shifts); changing it changes the mod version ([decision 0003](deci
 | `mech` (needs `space-age`) | mech-armor | idle_with_gun 22×8 0.16, running_with_gun 22×40 0.37, mining_with_tool 27×8 0.45, take_off 16×8 0.6, landing 16×8 0.6, idle_with_gun_in_air 5×8 0.2 |
 
 - Loop vs once: take_off and landing play once; everything else loops.
+- Sampling (`motion/sample.py`, `animation_sample_times(action.frame_range, anim)`): N =
+  `frames` evenly spaced times, plain floats. A loop's action ends on its start pose, so the
+  end frame is left out (step = length / N); once-only includes both ends (step = length / (N−1)).
 - Prop: `pickaxe` for mining, `gun` for every `*_with_gun*` animation and mech take-off/landing, none otherwise.
 - Particle frames (Lua, 1-based): ground mining `{19}`, mech mining `{10, 25}`.
 - Not produced: vanilla `_mask` (runtime tint) and mech `-light` layers, mech idle `frame_sequence`.

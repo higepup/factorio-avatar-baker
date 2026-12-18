@@ -3,7 +3,7 @@
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 `contract/` (`animations.py`, `camera.py`, `humanoid.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), the working copy
 (`rig/working_copy.py`, `rig/operators.py`) and the worker launch in `render/workers.py` (no
-rendering yet); the other modules listed below are planned. This is the target layout,
+rendering yet) and `motion/sample.py` (sample times); the other modules listed below are planned. This is the target layout,
 derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
 
 ## Pipeline
@@ -60,7 +60,8 @@ rig/
 motion/
   poses.py             built-in procedural poses in humanoid terms (not bone names)
   retarget.py          clip → action via world-space rest-relative rotations
-  sample.py            action → N evenly spaced sample times (loop / once)
+  sample.py            action frame range → N evenly spaced sample times (plain floats);
+                       loops leave out the end frame, once-only ends on it (contract.md)
 render/
   scene.py             Factorio scene, camera, sun, shadow plane, props on the hand
   look.py              outfit save/apply; "clean toon" material normalisation
