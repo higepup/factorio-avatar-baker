@@ -6,7 +6,13 @@ The VRM 1.0 humanoid bones (same as Unity Humanoid):
 https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md
 
 - Required (15): hips, spine, head; left/right upperArm, lowerArm, hand, upperLeg, lowerLeg, foot.
-- Optional: chest, upperChest, neck, shoulders, toes, eyes, jaw, 30 finger bones.
+- Optional (40): chest, upperChest, neck, jaw; left/right shoulder, toes, eye; 30 finger bones.
+  Per side: thumb metacarpal/proximal/distal; index, middle, ring, little proximal/intermediate/distal.
+
+The set lives in `contract/humanoid.py` (`BONES`, `REQUIRED`, `OPTIONAL`, `PARENT`, `PAIRS`,
+`mirror`, `effective_parent`); `tests/test_humanoid.py` checks it against the two lines above.
+`PARENT` is the spec parent; when an optional bone is missing, a bone hangs off its nearest
+present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
 
 ## Detection order
 
