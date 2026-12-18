@@ -29,7 +29,7 @@ half-written PNG under a real name.
 
 Input: RGBA whose alpha is the shadow's strength; colour is ignored. `clean_shadow` sets
 colour to black, drops alpha ≤ 8 (sampling noise) and drops lit pixels with fewer than 2
-lit neighbours of 8 (specks). Render (M1-13) must write shadow frames that way.
+lit neighbours of 8 (specks). `render/passes.py` writes shadow frames that way, black with raw alpha ([passes.md](passes.md)).
 
 ## Unrendered tiers
 

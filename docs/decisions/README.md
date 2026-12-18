@@ -27,3 +27,4 @@ Consequences: what this makes easy / hard
 | [0012](0012-render-scene-objects.md) | Render scene: role-marked own objects, stretch by pixel aspect, props solved at rest |
 | [0013](0013-builtin-poses-and-action-setting.md) | Built-in poses over a reference pose; the action per animation as Action pointers on the scene |
 | [0014](0014-name-detection-schemes.md) | Name detection: normalised `(side, key)` per name, a candidate list per scheme, exact names first |
+| [0015](0015-render-passes.md) | Render passes: border crop on a fixed frame, catcher shadow read back, engine objects |

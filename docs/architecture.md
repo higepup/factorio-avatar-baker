@@ -6,7 +6,8 @@ The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 known Mixamo/CATS/prototype names (`rig/bone_map.py`, `rig/props.py`), name detection by
 normalised naming schemes (`rig/detect.py`; [bone-mapping.md](bone-mapping.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scene in
-`render/scene.py` ([render-scene.md](render-scene.md)), the worker launch in
+`render/scene.py` ([render-scene.md](render-scene.md)), the colour and shadow passes in
+`render/passes.py` ([passes.md](passes.md)), the worker launch in
 `render/workers.py` (no rendering yet), `motion/sample.py` (sample times) and the built-in
 poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
 `operators.py`; [motion.md](motion.md)); the other
@@ -81,7 +82,8 @@ render/
   scene.py             camera, sun, shadow catcher, props on the hand; crop-box framing
                        (done, render-scene.md)
   look.py              outfits per tier: save/apply (done, outfits.md); "clean toon" materials (M2)
-  passes.py            colour pass, shadow pass, engine shims (EEVEE/Cycles)
+  passes.py            pose one frame, colour + shadow pass, engine objects (Cycles; EEVEE
+                       later) (done, passes.md)
   workers.py           background Blender processes, job files, resume, progress file
 output/
   sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,

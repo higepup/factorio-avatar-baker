@@ -25,7 +25,7 @@ box sizes and shifts); changing it changes the mod version ([decision 0003](deci
 - Directions start at north and go clockwise, evenly spaced: `direction_angle(i, n) = 360·i/n`.
   *Unverified:* that vanilla's 18 gun-run rows cover the full circle in 20° steps, and which
   directions use the flipped shadow (rendered as the shadow of the left-right mirrored pose).
-  Render (M1-13) checks this in Factorio (`needs-local`).
+  `render/passes.py` renders the flipped shadow mirrored in world X; checking it in Factorio is `needs-local`.
 
 ## Crop boxes
 
