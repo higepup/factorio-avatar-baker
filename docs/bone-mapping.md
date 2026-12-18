@@ -43,8 +43,8 @@ present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
   unmapped or mapped to a bone the armature no longer has; the stored name is kept.
 - `Scene.factorio_avatar_baker_armature` (name in `bone_map.SCENE_ARMATURE`): the armature the tool works on.
   Operator `factorio_avatar_baker.map_bones` picks it when unset (or no longer in the scene),
-  applies `detect.apply_detected_map` (replacing the stored map) and reports the scheme and
-  missing required bones.
+  applies `detect.apply_detected_map` (replacing the stored map) and reports the source (VRM
+  add-on map or scheme) and missing required bones.
 
 ## Name detection (built)
 
@@ -82,7 +82,18 @@ present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
 Name sources and licences: `NOTICE` (CATS plugin, MIT; mmd_tools, GPL-3; Rigify, GPL-2+;
 the rest are rig naming conventions, names only).
 
-## VRM add-on humanoid data
+## VRM add-on humanoid data (built)
+
+Built as `rig/vrm_addon.py` (no bpy; [decision 0015](decisions/0015-vrm-addon-map-first.md)):
+`vrm_addon_humanoid(armature_data)` is the reader below, plus: names outside the humanoid set
+are dropped, one armature bone per humanoid bone (first entry wins), result in `BONES` order.
+`detect.armature_map(armature)` → `(source, map)`: the VRM map (source `detect.VRM_ADDON` =
+`"vrm_addon"`) wins when it maps every required bone, or scores at least as well as
+`detect_map` on the names (required bones, then all); else `detect_map`. Never mixed.
+`apply_detected_map` (Map Bones) stores `armature_map`'s result. A partial VRM map (e.g. the
+add-on's own guess on a non-VRM rig) thus loses to names that map more required bones.
+Tests: `tests/test_vrm_addon.py` (fake 4.5/5.x storage), `tests/blender/vrm_map_check.py`
+(real add-on; [dev.md](dev.md#headless-blender-checks)).
 
 Source: VRM Add-on for Blender 4.10.6 (https://github.com/saturday06/VRM-Addon-for-Blender,
 `editor/extension.py`, `editor/vrm0/property_group.py`, `editor/vrm1/property_group.py`,
@@ -175,9 +186,10 @@ Headless testing notes: enable the add-on with `bpy.ops.preferences.addon_enable
 with a restrictive licence import as `CANCELLED`; the add-on leaves a thread that keeps a
 `bpy` process from exiting, so end test scripts with `os._exit`.
 
-## Detection order (1, 3, 4 planned)
+## Detection order (3, 4 planned)
 
-1. **VRM add-on data:** [above](#vrm-add-on-humanoid-data). Trust it when present.
+1. **VRM add-on data:** [above](#vrm-add-on-humanoid-data-built) (built). Trusted when it maps
+   the required bones, or at least as many as the names do.
 2. **Name tables:** exact, then normalised: [name detection](#name-detection-built) (built).
 3. **Topology fallback:** hips = first bone below the root with 2 chains down and 1 up;
    legs = down chains; spine = up chain to the 3-way branch; arms = sideways branches,

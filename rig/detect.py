@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Bone detection by name: normalised names and naming-scheme tables. No bpy at import.
 
+An armature that carries the VRM add-on's humanoid map is mapped from that data first
+(:func:`armature_map`, ``rig/vrm_addon.py``); everything else is mapped by name.
+
 Exact names come first (``bone_map.known_map``). When those don't map every required bone,
 each bone name is normalised (:func:`normalise`) and matched against the scheme tables in
 :data:`SCHEMES`. Schemes aren't mixed: the one that maps the most required bones wins, then
@@ -19,6 +22,10 @@ from types import MappingProxyType
 
 from ..contract import humanoid
 from . import bone_map
+from .vrm_addon import vrm_addon_humanoid
+
+#: Source name :func:`armature_map` returns for a map read from the VRM add-on's data.
+VRM_ADDON = "vrm_addon"
 
 LEFT, RIGHT = humanoid.LEFT_PREFIX, humanoid.RIGHT_PREFIX
 
@@ -410,10 +417,25 @@ def detect_map(bone_names) -> tuple[str | None, dict[str, str]]:
     return exact_name, exact_map
 
 
-def apply_detected_map(armature) -> tuple[str | None, dict[str, str]]:
-    """Map ``armature`` with :func:`detect_map` and store the result (replacing the stored
-    map); returns ``detect_map``'s result."""
+def armature_map(armature) -> tuple[str | None, dict[str, str]]:
+    """Map ``armature`` (object or data): ``(source, {humanoid bone: armature bone})``.
+
+    The VRM add-on's stored map (source :data:`VRM_ADDON`) wins when it maps every required
+    bone, or at least as well as the names do; otherwise :func:`detect_map` (source = scheme).
+    """
     data = bone_map._armature_data(armature)
+    vrm_map = vrm_addon_humanoid(data)
+    if vrm_map and not humanoid.missing_required(vrm_map):
+        return VRM_ADDON, vrm_map
     scheme, mapping = detect_map(bone.name for bone in data.bones)
-    bone_map.write_map(armature, mapping)
+    if vrm_map and _score(vrm_map) >= _score(mapping):
+        return VRM_ADDON, vrm_map
     return scheme, mapping
+
+
+def apply_detected_map(armature) -> tuple[str | None, dict[str, str]]:
+    """Map ``armature`` with :func:`armature_map` and store the result (replacing the stored
+    map); returns ``armature_map``'s result."""
+    source, mapping = armature_map(armature)
+    bone_map.write_map(armature, mapping)
+    return source, mapping
