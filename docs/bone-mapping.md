@@ -45,11 +45,102 @@ present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
   Operator `factorio_avatar_baker.map_bones` picks it when unset (or no longer in the scene),
   applies the known map (replacing the stored one) and reports missing required bones.
 
+## VRM add-on humanoid data
+
+Source: VRM Add-on for Blender 4.10.6 (https://github.com/saturday06/VRM-Addon-for-Blender,
+`editor/extension.py`, `editor/vrm0/property_group.py`, `editor/vrm1/property_group.py`,
+`editor/property_group.py`).
+
+Everything hangs off the **armature data** (`bpy.types.Armature`), as
+`armature.data.vrm_addon_extension` (`ext` below):
+
+| | VRM 0.x | VRM 1.0 |
+|---|---|---|
+| Active when | `ext.spec_version == "0.0"` | `ext.spec_version == "1.0"` (default) |
+| Bone list | `ext.vrm0.humanoid.human_bones`: a **collection** | `ext.vrm1.humanoid.human_bones`: a **group with one pointer per bone** |
+| VRM bone name | `item.bone` (spec camelCase: `leftUpperArm`) | attribute name, snake_case: `.left_upper_arm`; `human_bone_name_to_human_bone()` → `{HumanBoneName enum: item}`, enum `.value` is camelCase |
+| Armature bone | `item.node.bone_name` | `.left_upper_arm.node.bone_name` |
+| Thumb names | `ThumbProximal / Intermediate / Distal` | `ThumbMetacarpal / Proximal / Distal` (0.x Proximal = 1.0 Metacarpal, 0.x Intermediate = 1.0 Proximal) |
+
+- `node.bone_name` is a getter: what is **stored** is `node.bone_uuid`, matching
+  `bone.vrm_addon_extension.uuid` on a `bpy.types.Bone` of the same armature. Renaming a bone
+  keeps the map. Unmapped: `bone_uuid == ""`.
+- `spec_version` is an enum, stored as an int: 0 = `"0.0"`, 1 = `"1.0"`, 2 = `"KHR_character"`
+  (experimental, ignore). Not stored until set: missing = `"1.0"`.
+- Import fills **both** groups (0.x → its 1.0 group with the thumb shift above, and back).
+  After edits in the add-on's panel only the group of `spec_version` is reliable: read that one.
+- The 1.0 group also stores plain settings next to the bones (`initial_automatic_bone_assignment`).
+- Add-on versions before 2.3.27 stored an object link (`link_to_bone`) instead of
+  `bone_uuid`; the add-on migrates that when it loads the file. Without the add-on such
+  files read as unmapped: fall back to the name tables.
+- Stored data is readable **without the add-on enabled**: on 4.5 as `id["vrm_addon_extension"]`;
+  on 5.x through `id.bl_system_properties_get()` (since 5.0 registered properties are no longer
+  `id[...]` while registered; 5.1 reads files saved by 4.5 that way too).
+
+Reader (tested headless with `bpy` 4.5.18 and 5.1.2 from PyPI and the add-on from source:
+imported the add-on's own `basic_armature.vrm` (0.x) and `basic_armature_vrm1.vrm` (1.0) test
+files, 53 bones each, and built 0.x and 1.0 maps through the add-on's scripting API; same result
+as the add-on's own `bone_name`, with the add-on enabled and after reopening the files with it
+disabled, and 4.5 files reopened in 5.1):
+
+```python
+def _stored(owner):
+    """Properties the add-on stored on an ID or bone (Blender 4.5 and 5.x)."""
+    get = getattr(owner, "bl_system_properties_get", None)  # 5.0+
+    stored = get() if get else owner
+    return stored or {}
+
+
+# VRM 0.x thumb names -> VRM 1.0 (the add-on migrates them the same way)
+VRM0_THUMB = {"ThumbProximal": "ThumbMetacarpal", "ThumbIntermediate": "ThumbProximal"}
+
+
+def vrm_addon_humanoid(armature_data):
+    """{VRM 1.0 bone name: armature bone name} set by the VRM add-on, or {}.
+
+    Reads stored data, so the add-on does not need to be installed or enabled.
+    """
+    ext = _stored(armature_data).get("vrm_addon_extension")
+    if not ext:
+        return {}
+    uuid_to_bone = {}
+    for bone in armature_data.bones:
+        uuid = _stored(bone).get("vrm_addon_extension", {}).get("uuid")
+        if uuid:
+            uuid_to_bone[uuid] = bone.name
+
+    pairs = []  # (VRM bone name, bone uuid)
+    if ext.get("spec_version", 1) == 0:  # enum stored as int: 0 = "0.0", 1 = "1.0"
+        for item in ext.get("vrm0", {}).get("humanoid", {}).get("human_bones", []):
+            name = item.get("bone", "")
+            for old, new in VRM0_THUMB.items():
+                if name.endswith(old):
+                    name = name[: -len(old)] + new
+            pairs.append((name, item.get("node", {}).get("bone_uuid")))
+    else:
+        bones = ext.get("vrm1", {}).get("humanoid", {}).get("human_bones", {})
+        for key, item in bones.items():  # snake_case keys: left_upper_arm
+            if hasattr(item, "get"):  # skip plain settings stored alongside
+                head, *rest = key.split("_")
+                name = head + "".join(word.title() for word in rest)
+                pairs.append((name, item.get("node", {}).get("bone_uuid")))
+    return {name: uuid_to_bone[uuid] for name, uuid in pairs if uuid in uuid_to_bone}
+```
+
+The keys come out as the names in `contract/humanoid.py`. With the add-on enabled, the RNA
+route gives the same map: `{k.value: hb.node.bone_name for k, hb in
+ext.vrm1.humanoid.human_bones.human_bone_name_to_human_bone().items() if hb.node.bone_name}`
+(or the `vrm0` collection plus the thumb shift).
+
+Headless testing notes: enable the add-on with `bpy.ops.preferences.addon_enable` (plain
+`register()` lacks its preferences); `read_factory_settings` disables it again, use
+`read_homefile(use_empty=True)`; set `BLENDER_VRM_AUTOMATIC_LICENSE_CONFIRMATION=true` or files
+with a restrictive licence import as `CANCELLED`; the add-on leaves a thread that keeps a
+`bpy` process from exiting, so end test scripts with `os._exit`.
+
 ## Detection order (planned)
 
-1. **VRM add-on data:** `armature.data.vrm_addon_extension` holds an explicit map (0.x and 1.0
-   layouts differ; check the add-on's scripting API: https://vrm-addon-for-blender.info/en/scripting-api).
-   Trust it when present.
+1. **VRM add-on data:** [above](#vrm-add-on-humanoid-data). Trust it when present.
 2. **Name tables**, after normalising names (split on separators and camelCase, lowercase,
    strip side tokens `.L/_L/_l/L_/Left/left_/左/ L ` and prefixes like `mixamorig\d*:`, `DEF-`,
    `Bip01 `, `ValveBiped.Bip01_`, `J_Bip_C_`/`J_Bip_L_`):
