@@ -19,11 +19,23 @@ present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
 - `rig/bone_map.py` (no bpy at import): `pick_armature(objects)` takes the armature that
   deforms the most meshes (Armature modifier target, or an `ARMATURE`-type parent); ties go to
   more bones, then the name. `known_map(bone_names)` → `(table, {humanoid bone: armature bone})`.
-- Known map: exact names, no normalisation yet (that's M2). Tables: `MIXAMO` (also accepts the
-  FBX importer's `mixamorig:` / `mixamorig<N>:` prefix) and `CATS` (VRChat/CATS standard:
-  `Left arm`, `Left elbow`, `Thumb0_L`, `IndexFinger1_L`...). Tables aren't mixed: the one with
-  the most required bones wins, then the most bones. Neither has `jaw`. Mixamo `Thumb1` and
-  CATS `Thumb0` = VRM 1.0 `ThumbMetacarpal`; Mixamo `Pinky` = `Little`.
+- Known map: exact names (case and spaces matter), no normalisation yet (that's M2). Tables,
+  tried in this order (`KNOWN_TABLES`):
+  - `MIXAMO` (`mixamo`): also accepts the FBX importer's `mixamorig:` / `mixamorig<N>:` prefix.
+  - `CATS` (`cats`): VRChat/CATS standard, `Left arm`, `Left elbow`, `Thumb0_L`, `IndexFinger1_L`...
+  - `PROTOTYPE` (`prototype`): the mixed-case VRChat base rig the earlier prototype tool was
+    built for. Body `hips`, `spine`, `chest`, `neck`, `Head` (no upperChest); per side
+    `shoulder_L`, `upper_arm_L`, `lower_arm_L`, `Hand.L`, `upper_leg_L`, `lower_leg_L`,
+    `foot_L`, `Left Toes` (`_R` / `.R` / `Right`); fingers `Left|Right <Finger> <Part>`, e.g.
+    `Left Index Proximal`. No eyes.
+
+  Tables aren't mixed: the one with the most required bones wins, then the most bones, then the
+  earlier one. None has `jaw`. Mixamo `Pinky` = `Little`.
+- Thumbs: VRM 1.0 counts the thumb from the metacarpal, Unity-style names from the first
+  phalanx, so all three tables shift the thumb by one: Mixamo `Thumb1`/`2`/`3`, CATS
+  `Thumb0`/`1`/`2` and prototype `Thumb Proximal`/`Intermediate`/`Distal` =
+  `ThumbMetacarpal`/`ThumbProximal`/`ThumbDistal`. For the prototype rig this is the
+  Unity convention, not checked against its rest pose (the avatar isn't in the repo).
 - Storage ([decision 0010](decisions/0010-bone-map-storage.md)): `Armature.factorio_avatar_baker_bone_map`,
   a registered property group (`rig/props.py`) with one `StringProperty` per humanoid bone
   ("" = unmapped), on the armature **data**. Read and write only through `read_map` /
@@ -42,7 +54,7 @@ present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
    strip side tokens `.L/_L/_l/L_/Left/left_/左/ L ` and prefixes like `mixamorig\d*:`, `DEF-`,
    `Bip01 `, `ValveBiped.Bip01_`, `J_Bip_C_`/`J_Bip_L_`):
    - Mixamo: Hips, Spine, Spine1, Spine2, Neck, Head, LeftShoulder, LeftArm, LeftForeArm, LeftHand, LeftUpLeg, LeftLeg, LeftFoot, LeftToeBase, LeftHand{Thumb,Index,Middle,Ring,Pinky}1-3.
-   - CATS / VRChat: Hips, Spine, Chest, Neck, Head, Left shoulder/arm/elbow/wrist/leg/knee/ankle/toe; also `upper_arm_L`, `Hand.L`, "Left Index Proximal".
+   - CATS / VRChat: Hips, Spine, Chest, Neck, Head, Left shoulder/arm/elbow/wrist/leg/knee/ankle/toe; mixed-case bases like the prototype rig's (`upper_arm_L`, `Hand.L`, "Left Index Proximal").
    - MMD: 下半身 hips, 上半身 spine, 上半身2 chest, 首 neck, 頭 head, 左肩, 左腕, 左ひじ, 左手首, 左足, 左ひざ, 左足首, 左つま先; fingers 親指 人指 中指 薬指 小指. Skip IK bones (ＩＫ), センター/グルーブ/全ての親, 腰キャンセル, twist (捩), 肩P/肩C. Prefer the D bones (左足D…) when they carry the weights.
    - Rigify: DEF- bones only (DEF-spine.001…, DEF-upper_arm.L, DEF-forearm.L, DEF-thigh.L, DEF-shin.L); `.001` limb parts are twist segments.
    - Biped / Valve: Pelvis = hips (Bip01 itself is the root), Spine…, L Clavicle, L UpperArm, L Forearm, L Hand, L Thigh, L Calf, L Foot, L Toe0, Finger0 = thumb.
