@@ -1,8 +1,10 @@
 # Architecture (planned)
 
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
-`contract/humanoid.py` and `output/png.py` ([png.md](png.md)); the other modules listed below
-are planned. This is the target layout, derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
+`contract/humanoid.py`, `output/png.py` ([png.md](png.md)) and the working copy
+(`rig/working_copy.py`, `rig/operators.py`); the other modules listed below are planned. This
+is the target layout, derived from a working single-file prototype
+([prototype-lessons.md](prototype-lessons.md)).
 
 ## Pipeline
 
@@ -40,12 +42,16 @@ contract ──► rig ──► motion ─┐
 
 ```
 blender_manifest.toml
-__init__.py            register/unregister only
+__init__.py            register/unregister only; imports the modules in _MODULES lazily
+                       (they need bpy), so plain pytest can import the package
 contract/              pure data: animations, tiers, crop boxes, humanoid bones, constants
   animations.py        frames, directions, speed, prop, loop/once per Factorio animation
   humanoid.py          VRM 1.0 humanoid bone set: required/optional, parents, L/R pairs
   layout.py            sheet layout maths (files, lines_per_file, ≤ 8192 px)
 rig/
+  working_copy.py      "Make Factorio copy": copy path naming, marker, make_working_copy()
+                       (decision 0007)
+  operators.py         Blender operators of the rig area (factorio_avatar_baker.make_factorio_copy)
   detect.py            name tables (VRM add-on data, Mixamo, MMD, CATS, Rigify, Biped,
                        Unreal, Daz) + topology fallback → {humanoid bone: armature bone}
   textures.py          find base-colour textures by name in a folder
@@ -64,7 +70,8 @@ output/
   mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale, zip
 ui/
   panel.py, operators.py, props.py
-tests/                 pytest without Blender (conftest loads the root as the package); headless Blender tests later
+tests/                 pytest without Blender (conftest loads the root as the package)
+  blender/*_check.py   headless Blender scripts, run by tests/test_blender.py when Blender is found
 pyproject.toml         ruff + pytest config only
 ```
 
