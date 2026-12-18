@@ -188,7 +188,7 @@ Reusable sources (GPL-compatible, keep attribution): CATS plugin bone tables (MI
 its GPL fork by Team Neoneko, the VRM add-on (MIT/GPL), the Retarget extension (Expy Kit fork,
 GPL-3.0), Godot's BoneMap auto-mapper (MIT) for the algorithm.
 
-## Retargeting (works in the prototype)
+## Retargeting (built: `motion/retarget.py`, [motion.md](motion.md#clips--actions-retargetpy))
 
 For each mapped bone, in the target armature's space:
 
@@ -200,10 +200,12 @@ target  = qc × source_pose × inverse(source_rest) × inverse(qc) × target_ref
 - `target_reference` = target rest, with arm/leg bones first rotated so they point the
   same way as the source's rest (handles A-pose vs T-pose).
 - Convert to each bone's local basis by walking parents (no depsgraph updates needed).
-- Hips location: source hip offset × (target hip height / source hip height).
+- Hips location: source hip offset × (target leg length / source leg length); leg = hip
+  to knee + knee to ankle, which is what keeps planted feet planted ([0016](decisions/0016-clip-import.md)).
 - Remove horizontal travel: subtract the hip drift from first to last frame, linearly.
 - Keep quaternion signs continuous between keys; linear interpolation.
 - Unmapped bones (tail, ears, hair, twist) get the file's own pose.
+- Humanoid bones the clip lacks follow their humanoid parent.
 
 ## Pitfalls
 

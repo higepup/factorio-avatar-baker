@@ -27,3 +27,4 @@ Consequences: what this makes easy / hard
 | [0012](0012-render-scene-objects.md) | Render scene: role-marked own objects, stretch by pixel aspect, props solved at rest |
 | [0013](0013-builtin-poses-and-action-setting.md) | Built-in poses over a reference pose; the action per animation as Action pointers on the scene |
 | [0014](0014-name-detection-schemes.md) | Name detection: normalised `(side, key)` per name, a candidate list per scheme, exact names first |
+| [0016](0016-clip-import.md) | Clip import: Blender's FBX importer, the clip evaluated from its curves, legs as the scale, re-import in place |

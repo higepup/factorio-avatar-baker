@@ -9,7 +9,8 @@ outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scen
 `render/scene.py` ([render-scene.md](render-scene.md)), the worker launch in
 `render/workers.py` (no rendering yet), `motion/sample.py` (sample times) and the built-in
 poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
-`operators.py`; [motion.md](motion.md)); the other
+`operators.py`) and clip import with the world-space retarget (`motion/retarget.py`;
+[motion.md](motion.md)); the other
 modules listed below are planned. This is the target layout,
 derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
 
@@ -73,8 +74,9 @@ motion/
   actions.py           pose → slotted action on a mapped armature; action_for() picks the
                        user's action or the built-in (decision 0013)
   props.py             Scene.factorio_avatar_baker_actions: an Action pointer per animation
-  operators.py         make_builtin_poses
-  retarget.py          clip → action via world-space rest-relative rotations
+  operators.py         make_builtin_poses, import_clips
+  retarget.py          FBX clips → mx_<file> actions via world-space rest-relative rotations
+                       (decisions 0006, 0016)
   sample.py            action frame range → N evenly spaced sample times (plain floats);
                        loops leave out the end frame, once-only ends on it (contract.md)
 render/
