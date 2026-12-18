@@ -1,0 +1,5 @@
+# 0010 Bone map: one registered string per humanoid bone on the armature data
+Status: accepted
+Context: The `{humanoid bone: armature bone}` map must be saved in the working copy, editable in the panel later, and readable on 4.5–5.1. Since 5.0 registered properties aren't visible as `id["name"]`.
+Decision: A `PropertyGroup` with one `StringProperty` per humanoid bone (attribute name = VRM 1.0 bone name, "" = unmapped), as `Armature.factorio_avatar_baker_bone_map` — on the armature data, where the bone names live, not on the object. All access goes through `rig/bone_map.py` (`getattr`/`setattr`). The armature the tool works on is a `PointerProperty` on the scene, picked by most skinned meshes when unset.
+Consequences: Fixed attributes suit `prop_search` dropdowns in the mapping UI and need no lookup by key. Objects sharing one armature data share the map. A renamed bone leaves a stale name; `missing_required()` reports it instead of guessing. Adding a humanoid bone to the contract adds a property; old files read it as unmapped.
