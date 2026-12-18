@@ -1,0 +1,79 @@
+# CC0 clips to bundle
+
+Which freely licensed clips cover each Factorio animation, what's missing, and how to fill the gaps.
+Bundling rules are in [avatar-sources.md](avatar-sources.md#animation-clip-licences); frame counts are in
+[factorio.md](factorio.md#vanilla-values). Researched December 2026.
+
+## Sources
+
+| Pack | Licence (source page) | Tiers | Formats | Rig |
+|---|---|---|---|---|
+| Universal Animation Library (UAL1), Mar 2025, 120+ clips | CC0: https://quaternius.com/packs/universalanimationlibrary.html | Standard free (44 clips, zip 13 MB on itch.io); Pro (all clips, 33 MB) and Source (+ .blend, 47 MB) paid | FBX, GLB; .blend only in Source | Shared humanoid rig, 54 animated bones incl. fingers and a `Root` above the hips |
+| Universal Animation Library 2 (UAL2), Jan 2026, 130+ clips | CC0: https://quaternius.com/packs/universalanimationlibrary2.html | Standard free (42 clips, zip 9.7 MB); Source (all clips + .blend) paid | FBX, GLB; .blend only in Source | Same rig as UAL1, plus finger-tip `*_04_leaf_*` bones |
+
+- Clip lists and the free/paid split come from the pack pages' tier images and from the data in
+  Quaternius's animation viewer (https://quaternius.com/animviewer.html). Clip lengths and loop flags below are
+  from that viewer's data (30 fps). The packs' own file names may differ slightly: check them on download.
+- Both packs ship each clip twice in the engine exports, with and without root motion (`_RM`). For
+  clips that have no `_RM` twin, the plain version is in place.
+- The page says CC0 for the whole kit, paid tiers included. CC0 lets us bundle a paid-tier clip,
+  but that hands out something the author sells (see the questions below).
+- Skeleton: the viewer retargets everything onto Godot's humanoid profile (`Hips`, `Spine`, `Chest`,
+  `UpperChest`, `LeftUpperArm`, ...), which is our VRM target set one to one. The original rig's names
+  look Unreal-style (the unmapped bones are called `index_04_leaf_r` and similar), so the FBX should hit the
+  Unreal row of [bone-mapping.md](bone-mapping.md#detection-order). *Unverified until the FBX is opened.*
+  Skip `*_leaf_*` bones and treat `root` as the armature root.
+
+Other Quaternius packs with animated humans, all marked CC0 on their pages (Ultimate Modular Men/Women,
+24 clips each; Toon Shooter Game Kit, 17 clips; Ultimate Animated Character Pack; Animated Men/Women), have
+gun clips. Each uses its own rig and proportions (toon or chibi), and the clip lists aren't on the
+pages. *Unverified:* which gun clips they have and how well they retarget.
+
+## Clip → Factorio animation
+
+Vanilla loop length = frames / animation_speed ticks at 60 UPS (running is scaled by walking speed).
+
+| Factorio animation | Vanilla | Best CC0 clip | Tier | Clip length, loop | Gap / note |
+|---|---|---|---|---|---|
+| idle | 22 fr, ~2.4 s | UAL1 `Idle_Loop` | free | 2.50 s, loops | Close to the vanilla length |
+| idle_with_gun | 22 fr, ~2.4 s | UAL1 `Pistol_Idle_Loop` | free | 1.67 s, loops | Pistol pose, one hand. No rifle idle in UAL1/2 |
+| running | 22 fr, speed-scaled | UAL1 `Jog_Fwd_Loop` (or `Sprint_Loop`) | free | 0.93 s (0.67 s), loops | Two steps per loop. In place |
+| running_with_gun | 22 fr, speed-scaled | none | | | **Gap.** Blend: legs from `Jog_Fwd_Loop`, upper body from `Pistol_Aim_Neutral` (single pose, 0.17 s) or `Pistol_Idle_Loop` |
+| mining_with_tool | 26 fr, ~0.48 s | UAL2 `Mining_Loop` (pickaxe) | **paid** (Source) | 0.90 s, loops | Free fallback: UAL2 `TreeChopping_Loop` (axe, sideways swing at a tree, 0.97 s, loops). No free downward pickaxe swing |
+| mech mining_with_tool | 27 fr, 1.0 s | same as mining | | | Mech hits at frames 10 and 25: two hits per loop |
+| mech idle_with_gun | 22 fr, ~2.3 s | UAL1 `Pistol_Idle_Loop` | free | 1.67 s, loops | |
+| mech running_with_gun | 22 fr, speed-scaled | none | | | Same gap and blend as running_with_gun |
+| mech take_off | 16 fr, ~0.44 s, once | UAL1 `Jump_Start` or UAL2 `NinjaJump_Start` | free | 1.33 s / 0.97 s, once | No gun. Blend pistol arms on top. Squeezing 1 s into 16 frames is fine for a one-shot |
+| mech landing | 16 fr, ~0.44 s, once | UAL1 `Jump_Land` or UAL2 `NinjaJump_Land` | free | 1.27 s / 1.27 s, once | Same as take-off |
+| mech idle_with_gun_in_air | 5 fr, ~0.42 s | UAL2 `NinjaJump_Idle_Loop` or UAL1 `Jump_Loop` | free | 2.00 s / 2.50 s, loops | Only 5 frames: use a short slice or a hover sway. Blend pistol arms. UAL2 `LiftAir_Idle_Loop` (paid) is a "grabbed" pose, not a hover |
+
+Shooting itself isn't a Factorio character animation (the gun is drawn by the engine), so
+`Pistol_Shoot` isn't needed.
+
+## Gaps and ways to fill them
+
+1. **Running with a gun** (both tiers): no CC0 clip on the UAL rig. Options:
+   - *Layered blend* (recommended): lower body + hips from the run clip, spine-up and arms from a pistol pose. Needs
+     a bone-mask blend in the retarget step. Also gives gun arms for take-off, landing and hover.
+   - Retarget a `Run_Shoot`-type clip from an older Quaternius character pack (CC0; different rig, unverified).
+2. **Mining** (both tiers): the only pickaxe clip is paid. Options:
+   - Bundle UAL2 `Mining` after buying the Source tier (legal under CC0, but gives a paid asset away).
+   - Use free `TreeChopping_Loop` and tilt the swing downward (spine/shoulder offset). Its hit point needs to be
+     found and phase-shifted to frame 19 of 26.
+   - Author a procedural clip in code: wind-up overhead, strike down, hit at a set phase. It fits the
+     "built-in version works on any avatar" rule in `design/features/animations.md`, and the hit phase is exact by
+     construction.
+   - Let users bring their own (Mixamo has mining clips; never bundled).
+3. **Hover** (`idle_with_gun_in_air`): only 5 frames; a slice of a jump-idle loop or a procedural bob works.
+   No dedicated CC0 hover clip found.
+
+No other CC0 source found with a pickaxe or gun-run clip on a humanoid rig: CMU mocap (free incl.
+redistribution) is raw BVH and noisy; commercial mining sets on Fab aren't CC0.
+
+## Size
+
+- Whole-kit zips: UAL1 Standard 13 MB, UAL2 Standard 9.7 MB (itch.io); most of that is clips we don't need.
+- The viewer stores all 126 UAL1 clips in 3.9 MB of Godot binary data (~30 KB per clip). Bundling the
+  ~8 clips above as one GLB or as actions in one .blend should stay well under 1 MB. *Unverified* until extracted.
+- Bundle only the chosen clips, not the packs. Keep the CC0 notice and a link to the pack page next to them
+  (not required by CC0, but good practice).

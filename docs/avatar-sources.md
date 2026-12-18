@@ -33,8 +33,9 @@ Extensions can't declare dependencies on other extensions. Soft-depend: check wh
 - **Mixamo:** no clear redistribution terms; consensus is use in your own project/output only.
   **Never commit Mixamo files or actions.** Users import their own downloads.
   Whether rendered sprites in a shared mod are fine is probably yes, but not legal advice.
-- **Quaternius Universal Animation Library 1+2:** CC0, 120+ clips on a humanoid rig.
-  Best candidate for bundled clips. No mining clip; author one.
+- **Quaternius Universal Animation Library 1+2:** CC0 (paid tiers included), 250+ clips on one humanoid rig.
+  Best candidate for bundled clips. The free tiers cover idle, pistol idle, run and jumps; gun-run is missing
+  and the only pickaxe clip is paid. Clip table and gaps: [cc0-clips.md](cc0-clips.md).
 - **CMU mocap:** free incl. redistribution, raw BVH, noisy.
 - **Bandai Namco motion dataset:** CC BY-NC; don't bundle.
 
