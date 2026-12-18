@@ -79,5 +79,7 @@ See [decision 0002](decisions/0002-blender-4-5-minimum.md).
 - Cycles CPU with ~10 parallel workers is what the prototype measured (see prototype-lessons.md).
 - EEVEE works in `blender -b` on Windows with a GPU driver; Linux headless uses EGL (test it).
   Likely much faster per frame; workers share one GPU, so probably 1–3 workers. *Unmeasured*.
+- Cycles is the only engine in `render/passes.py` so far; EEVEE plugs in as another `Engine`
+  ([passes.md](passes.md)).
 - EEVEE has no shadow catcher. Plan: a separate shadow pass with the avatar invisible to the
   camera but casting shadows onto a white ground plane; shadow alpha = 1 − brightness.
