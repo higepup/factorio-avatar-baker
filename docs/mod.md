@@ -13,7 +13,8 @@ validated on creation (`ModError`):
 - `skin_id`: 1–64 of `a-z 0-9 - _`, not starting with `-`/`_`; not `engineer` (skins-factored's own).
 - `version`: `major.minor.patch`. `title`, `character_name`: not blank.
 
-In M1 these are passed in directly; deriving them from one character name is the UI's job (M1-19).
+The panel derives them from one character name ([ui.md](ui.md#render)); `version` is only the
+start value of a new folder ([below](#version)).
 
 ## Files
 
@@ -64,8 +65,28 @@ change it. Fixed key order, `repr` floats, UTF-8 with `\n` on every platform, at
 deliberate contract change (which bumps the mod version, decision 0003) refresh it with
 `FAB_UPDATE_SNAPSHOTS=1 python -m pytest tests/test_mod.py` and review the diff.
 
+## Version
+
+`release_version(spec, mod_dir) -> (version, previous)` picks the version written into an
+existing folder ([decision 0003](decisions/0003-fixed-lua-contract.md), [0024](decisions/0024-panel-render-session.md)):
+
+- no readable `info.json` with the same `name` → `spec.version` (`1.0.0`), `previous = None`;
+- every Lua file on disk byte-identical to what the spec gives → the folder's version is
+  kept: re-renders, titles, author and description never change it;
+- any Lua file differs or is missing (a contract change, a new skin id, a hand edit) → the
+  minor version goes up (`1.4.2` → `1.5.0`) and `previous` is the old one, so the panel can
+  say every player needs the new version.
+
+## Export (`output/export.py`)
+
+`export_mod(frame_dir, mod_dir, spec, progress=None) -> Export(mod_dir, spec, tiers,
+previous_version)`: picks the version, packs every tier (`sheets.build_sheets`, which raises
+`SheetError` on a partly rendered tier before writing anything), then `write_mod`. Packing
+first means the Lua is only written once every sheet passed `check_sheets`. `progress(path)`
+is called per sheet. No bpy: the panel runs it in a thread.
+
 ## Not done here
 
-Zip export, install to Factorio, version bump on contract change, deriving names (M1-19 / later).
+Zip export, install to Factorio (later).
 `tests/test_mod.py` runs the Lua against a stub skins-factored and a stand-in `data.raw` when
 `lupa` is installed; loading the mod in Factorio is `needs-local`.

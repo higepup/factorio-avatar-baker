@@ -3,8 +3,9 @@
 
 One parent panel with a sub-panel per step: Avatar (working copy, textures, bones),
 Outfits (Save/Load per tier), Animations (built-in poses, clip import, the clip per
-animation) and Preview. Buttons call the rig and motion operators and the panel's own
-(``ui/operators.py``); nothing is done here but drawing.
+animation), Preview, and Render (mod names, output folder, render buttons, progress).
+Buttons call the rig and motion operators and the panel's own (``ui/operators.py``);
+nothing is done here but drawing.
 """
 
 import bpy
@@ -12,10 +13,12 @@ import bpy
 from ..contract.animations import TIERS
 from ..motion.poses import ACTION_ANIMATIONS
 from ..motion.props import SCENE_ACTIONS
+from ..output.mod import ModError
 from ..render import look
 from ..rig.bone_map import SCENE_ARMATURE, missing_required
 from ..rig.working_copy import copy_of
-from .props import SCENE_PREVIEW
+from . import render as render_ui
+from .props import SCENE_OUTPUT, SCENE_PREVIEW
 
 CATEGORY = "Factorio"
 OPS = "factorio_avatar_baker"
@@ -117,12 +120,59 @@ class FACTORIO_AVATAR_BAKER_PT_preview(_Panel, bpy.types.Panel):
         layout.label(text="Space plays the clip in a loop", icon="PLAY")
 
 
+_PHASE_ICONS = {
+    render_ui.DONE: "CHECKMARK",
+    render_ui.STOPPED: "PAUSE",
+    render_ui.FAILED: "ERROR",
+}
+
+
+class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
+    bl_idname = "FACTORIO_AVATAR_BAKER_PT_render"
+    bl_parent_id = FACTORIO_AVATAR_BAKER_PT_main.bl_idname
+    bl_label = "Render"
+
+    def draw(self, context):
+        layout = self.layout
+        settings = getattr(context.scene, SCENE_OUTPUT)
+        column = layout.column(align=True)
+        for name in ("character_name", "mod_name", "skin_id", "title"):
+            column.prop(settings, name)
+        try:
+            spec = render_ui.mod_spec(settings.character_name, settings.mod_name,
+                                      settings.skin_id, settings.title)
+        except ModError as error:
+            layout.label(text=str(error), icon="ERROR")
+        else:
+            layout.label(text=f"Mod {spec.name} · skin {spec.skin_id}", icon="PACKAGE")
+        layout.prop(settings, "output_dir")
+        layout.prop(settings, "workers")
+
+        session = render_ui.current
+        if session is not None and session.busy:
+            layout.progress(factor=session.fraction, type="BAR", text=session.status())
+            if session.phase == render_ui.RENDERING:
+                layout.operator(f"{OPS}.stop_render", icon="CANCEL")
+            return
+        layout.operator(f"{OPS}.render", text="Render Everything", icon="RENDER_ANIMATION"
+                        ).tier = "ALL"
+        column = layout.column(align=True)
+        for t in TIERS:
+            row = column.row(align=True)
+            row.label(text=t.label)
+            row.operator(f"{OPS}.render", text="Render", icon="RENDER_STILL").tier = t.id
+        layout.operator(f"{OPS}.write_mod", icon="FILE_FOLDER")
+        if session is not None and session.message:
+            layout.label(text=session.message, icon=_PHASE_ICONS.get(session.phase, "INFO"))
+
+
 _CLASSES = (
     FACTORIO_AVATAR_BAKER_PT_main,
     FACTORIO_AVATAR_BAKER_PT_avatar,
     FACTORIO_AVATAR_BAKER_PT_outfits,
     FACTORIO_AVATAR_BAKER_PT_animations,
     FACTORIO_AVATAR_BAKER_PT_preview,
+    FACTORIO_AVATAR_BAKER_PT_render,
 )
 
 

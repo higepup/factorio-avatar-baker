@@ -23,8 +23,8 @@ Product intent lives in `design/` (owner-owned).
 | [passes.md](passes.md) | Rendering a frame: posing for a direction, colour and shadow passes, engines (`render/passes.py`) |
 | [workers.md](workers.md) | Background render: units and subsets, lock and liveness, stamps, resume, progress JSON (`render/workers.py`) |
 | [sheets.md](sheets.md) | Packing frames into sheets, shadow cleaning, stand-ins for unrendered tiers, the sheet checker (`output/sheets.py`) |
-| [mod.md](mod.md) | The mod folder: info.json, settings/data/animations Lua, locale, icon; byte-stable Lua and its snapshot (`output/mod.py`) |
-| [ui.md](ui.md) | The N-panel tab "Factorio": layout, outfit Save/Load, Preview Pose and its timeline range (`ui/`) |
+| [mod.md](mod.md) | The mod folder: info.json, settings/data/animations Lua, locale, icon; byte-stable Lua and its snapshot; version kept or bumped; frames → mod (`output/mod.py`, `export.py`) |
+| [ui.md](ui.md) | The N-panel tab "Factorio": layout, outfit Save/Load, Preview Pose and its timeline range, Render / progress / mod output, mod names (`ui/`) |
 | [png.md](png.md) | Reading or writing PNGs (frames, sheets): API, supported formats, speed |
 | [prototype-lessons.md](prototype-lessons.md) | Render speed numbers and mistakes the prototype already made |
 | [decisions/](decisions/README.md) | Before changing a library or approach; when making a new technical choice |

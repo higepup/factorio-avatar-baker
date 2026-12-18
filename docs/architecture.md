@@ -103,12 +103,18 @@ output/
                        sheet size checker (sheets.md, decision 0011)
   png.py               minimal PNG read/write (zlib + numpy), no Pillow
   mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale,
-                       placeholder icon (done, mod.md); zip and install planned
+                       placeholder icon, version kept or bumped (done, mod.md); zip and
+                       install planned
+  export.py            frames → sheets → mod folder in one call (done, mod.md)
 ui/
   panel.py             sidebar tab "Factorio": draws the rig/motion/ui operators (done, ui.md)
-  operators.py         save_outfit, load_outfit, preview_pose (decision 0021)
-  props.py             Scene.factorio_avatar_baker_preview: tier, animation, facing, frame
+  operators.py         save_outfit, load_outfit, preview_pose (decision 0021); render,
+                       stop_render, write_mod (decision 0024)
+  props.py             Scene.factorio_avatar_baker_preview (tier, animation, facing, frame),
+                       Scene.factorio_avatar_baker_output (mod names, output folder, workers)
   preview.py           timeline range for a clip, facing → direction; no bpy
+  render.py            mod names from the character name, the render session (poll, pack
+                       in a thread); no bpy
 tests/                 pytest without Blender (conftest loads the root as the package)
   blender/*_check.py   headless Blender scripts, run by tests/test_blender.py when Blender is found
 pyproject.toml         ruff + pytest config only
@@ -126,7 +132,8 @@ That's what keeps the mod version stable across re-renders
 The UI saves the working copy, then starts N background Blenders
 (`bpy.app.binary_path -b <copy>.blend --addons <__package__> --python-expr ...`; the exact
 command and why each flag is there are in [blender-platform.md](blender-platform.md#background-workers)). Each worker
-renders its share of (tier, animation, direction) units and writes frames to a temp folder
-under the output folder; the parent polls, writes a progress file, then packs sheets.
+renders its share of (tier, animation, direction) units and writes frames to
+`<copy>_frames/` next to the working copy; the parent polls from a timer, writes a progress
+file, then packs sheets and writes the mod folder in a thread ([ui.md](ui.md#render)).
 Liveness is tracked with `Popen.poll()` (no ctypes), and by heartbeat files for a render an
 earlier Blender session started. See [workers.md](workers.md).

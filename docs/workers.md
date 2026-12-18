@@ -62,7 +62,7 @@ then the new key is recorded. Units outside the render keep their entries.
 `source_token(blend, files)` = absolute path, size and mtime of the saved working copy, plus
 a hash of the same for `files`: the files the children read from outside the .blend.
 `external_files()` (needs bpy) lists them: unpacked file images (textures) and linked
-libraries. A missing file counts too. The UI passes `external_files()` and should save the
+libraries. A missing file counts too. The UI passes `external_files()` and saves the
 copy only when `bpy.data.is_dirty`: an unchanged file resumes, any edit (also a texture
 re-exported in place) re-renders the selected units. Bump `STAMP_VERSION` when a code
 change alters frame pixels.
@@ -97,7 +97,7 @@ done at start + rendered by the workers. `eta_seconds` = (time since start / fra
 this run) × frames left; `null` until the first frame. A worker that exited without a final
 state (killed, crashed) is `failed`. The render ends `done` (all frames), `stopped` (stop
 file) or `failed`; the lock is released when it ends. Call `poll` from a `bpy.app.timers`
-callback (UI, M1-19); `wait()` polls in a loop (tests).
+callback (the panel, [ui.md](ui.md#render)); `wait()` polls in a loop (tests).
 
 ## Checks
 
