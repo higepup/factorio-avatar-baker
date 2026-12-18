@@ -20,6 +20,22 @@ python -m pytest tests
 manifest id), so relative imports between subpackages work as they do in Blender. Only
 `ui/` may import `bpy` at import time; elsewhere import it inside functions or modules
 that only Blender loads. `tests/test_smoke.py` fails if a non-ui package pulls in `bpy`.
+Modules that define Blender classes (e.g. `rig/operators.py`) import `bpy` at the top and
+are imported only by the root `register()`.
+
+## Headless Blender checks
+
+`tests/blender/*_check.py` are scripts that run inside Blender and print `ALL CHECKS PASSED`.
+`tests/test_blender.py` runs each one and is skipped when no Blender is found:
+
+- `BLENDER=<path to blender>` (or `blender` on PATH): runs
+  `blender -b --factory-startup --python-exit-code 1 --python <script>`.
+- `BPY_PYTHON=<python>`: a Python 3.11 venv with the PyPI `bpy` module
+  (`pip install bpy==4.5.*`, ~370 MB, the same Blender build as a module); handy where
+  download.blender.org isn't reachable. The scripts end with `os._exit`, because the
+  module can hang at interpreter exit.
+
+Each script gets its own `HOME` and `FAB_TEST_DIR` (temp folders) from the pytest wrapper.
 
 ## Build and install
 
@@ -44,7 +60,6 @@ that only Blender loads. `tests/test_smoke.py` fails if a non-ui package pulls i
 
 ## Planned
 
-- Headless Blender tests: `blender -b --factory-startup --python-exit-code 1 --python tests/blender/run.py`,
-  using a small CC0 test humanoid committed under `tests/assets/`.
+- A small CC0 test humanoid under `tests/assets/` for the rig and render checks.
 
 Private test avatars and clips go in `local/` (gitignored), never in commits.
