@@ -31,6 +31,14 @@ if [ -n "$bad" ]; then
   echo "$bad"
 fi
 
+# Local agent files must never be tracked (they are kept out via .git/info/exclude, not .gitignore).
+tracked=""
+if [ -n "$tracked" ]; then
+  found=1
+  echo; echo "== Local agent files are tracked (git rm --cached them; they belong in .git/info/exclude):"
+  echo "$tracked"
+fi
+
 if [ ${#patterns[@]} -eq 0 ]; then
   echo; echo "(no patterns: create .identity-patterns to search contents)"
 fi

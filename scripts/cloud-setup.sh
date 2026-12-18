@@ -7,6 +7,14 @@ set -euo pipefail
 # Local agent files are never tracked (a fresh clone lacks them;
 # it may only be read from the next session on)
 :
+# Keep it (and other local agent files) untracked without touching .gitignore: list them in the
+# repo-local exclude file, as on the owner's machine.
+exclude=$(git rev-parse --git-path info/exclude)
+mkdir -p "$(dirname "$exclude")"
+touch "$exclude"
+for entry in; do
+  grep -qxF -- "$entry" "$exclude" || echo "$entry" >> "$exclude"
+done
 
 # Neutral commit identity, so history carries no personal account (see docs/account-move.md).
 git config user.name "factorio-avatar-baker"
