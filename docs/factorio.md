@@ -14,8 +14,12 @@ Researched for Factorio 2.1 with Space Age. Marked *unverified* where sources di
 - Required locale: `[entity-name]` / `[entity-description]` for `character-<id>` and
   `character-<id>-corpse`; `[string-mod-setting]` / `[string-mod-setting-description]` for
   `skins-factored-selected-skin-<id>`.
-- info.json dependency: `skins-factored >= 1.3.0` (prototype used `>= 1.4.0`), plus `? space-age` for the mech tier.
-- One mod may register several skins; we use one skin per mod.
+- info.json: `factorio_version` `2.1`, dependency `skins-factored >= 1.4.0` (its first 2.1 release,
+  July 2026; current skin mods on the portal use 2.1), plus `? space-age` for the mech tier.
+  The portal's skins-factored entry points to the Codeberg README for the API; that README
+  (schema, `create_skin` fields, locale keys) was not re-read for M1-17: Codeberg refused
+  the fetch. The API notes above are from the earlier research.
+- One mod may register several skins; we use one skin per mod. Our files: [mod.md](mod.md).
 
 ## CharacterArmorAnimation
 

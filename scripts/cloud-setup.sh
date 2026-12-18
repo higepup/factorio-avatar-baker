@@ -24,6 +24,6 @@ git config user.email "dev@factorio-avatar-baker.invalid"
 # To put new binaries on PATH for the session:
 #   [ -n "${CLAUDE_ENV_FILE:-}" ] && echo 'export PATH="<dir>:$PATH"' >> "$CLAUDE_ENV_FILE"
 command -v python3 >/dev/null || (sudo apt-get update && sudo apt-get install -y python3 python3-pip)
-python3 -m pip install --user --quiet ruff pytest numpy
+python3 -m pip install --user --quiet ruff pytest numpy lupa
 
 echo "factorio-avatar-baker cloud setup done"

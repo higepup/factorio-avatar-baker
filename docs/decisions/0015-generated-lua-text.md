@@ -1,0 +1,5 @@
+# 0015 Generated Lua: explicit tables from our own serializer, pinned by a snapshot
+Status: accepted
+Context: The Lua must be byte-identical across runs and machines (0003), and only the contract may change it. Lua could be written from a template, built by a helper function inside the Lua, or written as explicit tables.
+Decision: `output/mod.py` writes explicit Lua tables with a small serializer: fixed key order, ints as ints, floats by `repr` (exact round-trip), JSON-escaped strings, UTF-8 and `\n` line ends, no timestamps or paths from the machine. Only the mod name and skin id enter the Lua besides the contract; titles, version and descriptions go to info.json and the locale. The mech tier is always written, inside `if mods["space-age"]`, so the text doesn't depend on installed mods. A committed snapshot (`tests/fixtures/mod_lua/`) fails the tests on any Lua change.
+Consequences: The Lua is long but readable and diff-able against vanilla. A contract change shows up as a snapshot diff that must be refreshed on purpose, together with a version bump. Renaming the mod or the skin changes the Lua, so that is a new mod, not an update.
