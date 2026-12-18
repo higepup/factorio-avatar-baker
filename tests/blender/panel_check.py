@@ -52,6 +52,9 @@ class Recorder:
     def separator(self, **_kwargs):
         pass
 
+    def progress(self, **_kwargs):
+        pass
+
     def prop(self, data, name, **_kwargs):
         self.log.append(("prop", data, name))
 
@@ -137,6 +140,8 @@ def main():
         "factorio_avatar_baker.save_outfit",
         "factorio_avatar_baker.load_outfit",
         "factorio_avatar_baker.preview_pose",
+        "factorio_avatar_baker.render",
+        "factorio_avatar_baker.write_mod",
     }
     check(ops == expected, f"panel buttons {sorted(ops)}")
 

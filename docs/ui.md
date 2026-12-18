@@ -1,7 +1,7 @@
 # Panel (N panel → Factorio)
 
-`ui/panel.py` (drawing only), `ui/operators.py`, `ui/props.py`, `ui/preview.py` (pure, no
-bpy). Intent: `design/features/import-and-map.md`, `outfits.md`, `animations.md`. Why this
+`ui/panel.py` (drawing only), `ui/operators.py`, `ui/props.py`, `ui/preview.py` and
+`ui/render.py` (pure, no bpy). Intent: `design/features/import-and-map.md`, `outfits.md`, `animations.md`. Why this
 way: [decision 0021](decisions/0021-panel-preview-timeline.md).
 
 ## Layout
@@ -15,6 +15,7 @@ way: [decision 0021](decisions/0021-panel-preview-timeline.md).
 | Outfits | one row per contract tier, a tick when saved | `save_outfit`, `load_outfit` (ui); Load is greyed when neither the tier nor No armor is saved |
 | Animations | one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (`Scene.factorio_avatar_baker_actions`; empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
 | Preview | tier, animation, facing, frame | `preview_pose` (ui) |
+| Render | character, mod name, skin id, title, output folder, workers; the resulting mod and skin id; Render Everything, Render per tier, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod` (ui) |
 
 All ids are under `factorio_avatar_baker.`. The panel draws the rig and motion operators;
 it never re-implements them.
@@ -36,6 +37,54 @@ it never re-implements them.
      loop)`, `use_preview_range` off, current frame kept inside;
   6. switches the 3D view it was pressed in to camera view (nothing headless).
 
+## Render
+
+[Decision 0024](decisions/0024-panel-render-session.md). Intent:
+`design/features/render.md`, `mod-output.md`.
+
+`render(tier)` (`ALL` = every tier, else one tier; no undo push, which would mark the file
+changed):
+
+1. refuses while a session is busy, with invalid names (below), outside the working copy
+   (decision 0007), without an armature or with missing required bones;
+2. **saves only when needed**: `file_changed()` (`bpy.data.is_dirty`) or no render scene yet
+   → `render.scene.build`, then `save_mainfile`. An unchanged file keeps its source token, so
+   frames already rendered are kept and only missing ones render (resume);
+3. `source_token(blend, external_files())`, so a re-exported texture or a changed linked
+   library discards the selected units' frames too ([workers.md](workers.md#stamps-stale-frames));
+4. `start_render(<copy>_frames/, select_units(tiers), workers, ...)`. On `RenderBusy` it
+   attaches to a render an earlier Blender session left running and follows it;
+5. hands the job to a `RenderSession` (`ui/render.py`) and registers the `_tick` timer
+   (every 0.5 s, persistent across file loads; redraws the 3D views).
+
+`RenderSession.tick()`: RENDERING polls the job (`progress.json`); `done` → PACKING runs
+`output.export.export_mod(frames, <output>/<mod name>, spec)` in a thread (no Blender data
+touched), so Blender stays usable; it ends DONE (message names the folder and version, and
+says loudly when the Lua changed and the version went up), STOPPED (Render resumes) or
+FAILED (the worker's error and its log file, or the export error, e.g. a partly rendered
+tier). The session lives in Python only, never in scene properties, so following a render
+never marks the file changed. One session at a time (`render.busy()`).
+
+`stop_render`: `job.stop()` (children stop after their current frame). `write_mod`: packs the
+frames already there and writes the mod without rendering (a title change needs no render).
+
+Rendering one tier repacks every tier from the frame folder (unrendered tiers get copies or
+stand-ins, [sheets.md](sheets.md#unrendered-tiers)) and writes the mod at the version
+`mod.release_version` keeps: same Lua, same version ([mod.md](mod.md#version)).
+
+**Names** (`ui/render.py`): `derived_names("Nova")` → mod `nova-character`, skin id `nova`,
+title `Nova character skin` (slug: ASCII lower-case letters and digits joined by `-`, accents
+dropped, at most 39 characters). `mod_spec(character, mod_name, skin_id, title)`: a blank
+field takes the derived value; a name without Latin letters needs its own mod name and skin
+id. `ModSpec` validates the rest; the panel shows the error or the resulting mod and skin id.
+
+**Folders**: frames in `<folder of the copy>/<copy stem>_frames/` (`frames_dir`); the mod in
+`<output folder>/<mod name>/` (default output `//factorio_mods`, i.e. next to the copy).
+Factorio accepts an unversioned mod folder name, so the folder survives version bumps.
+
+**Progress text**: `312 / 1528 frames · 4 min left`; `format_eta`: estimating until the
+first frame, seconds under a minute, minutes rounded up, then hours.
+
 ## Settings (`ui/props.py`)
 
 `Scene.factorio_avatar_baker_preview`: `tier` (contract tiers), `animation` (the tier's
@@ -43,6 +92,11 @@ animations without the flipped shadow; dynamic enum, numbered by
 `preview.all_preview_animations()` so a pick survives a tier switch when both tiers have
 it; `props.animation_of` falls back to the tier's first), `facing` (8 compass points,
 default south = towards the camera), `frame` (0-based).
+
+`Scene.factorio_avatar_baker_output`: `character_name`, `mod_name`, `skin_id`, `title` (blank
+= derived), `output_dir` (`DIR_PATH`, default `//factorio_mods`), `workers` (default 2).
+Editing them marks the file changed like any edit, so the next Render saves and re-renders
+its selection; use Write Mod after changing only names.
 
 ## Timeline (`ui/preview.py`)
 
@@ -59,9 +113,20 @@ frames as the animation (`tests/test_ui_preview.py`). Blender wraps playback fro
 `frame_end` to `frame_start`; a stale preview range would cut it short, so it is switched off.
 `direction_for(heading, directions)` picks the nearest Factorio direction.
 
-Check: `tests/blender/panel_check.py` (headless: draws each panel into a recording layout,
+Checks: `tests/blender/render_panel_check.py` (headless end to end: the test rig as a
+working copy with every mech frame but hover already rendered and stamped; Render on mech
+resumes with two real child Blenders, the timer callback is run by hand, the mod's sheets
+pass `check_sheets`; a second Render is refused, Stop stops; rendering the tier again keeps
+info.json's version and every Lua byte; Write Mod after a title change too; a changed file
+is saved and its frames start over). Headless `bpy.data.is_dirty` doesn't follow edits as the UI
+does (Python writes push no undo step), so the check replaces `operators.file_changed`. `tests/test_ui_render.py` (no Blender: names, time
+left, the session with fake workers and a fake export), `tests/test_export.py` (version kept
+on re-export, bumped on a Lua change; a partly rendered tier writes nothing).
+`tests/blender/panel_check.py` (headless: draws each panel into a recording layout,
 checks every button's operator and field exist, runs Map Bones, built-in poses, Save/Load
 and Preview, plays the timeline frame by frame), `tests/test_ui_preview.py` (no Blender).
 
 *Unverified (`needs-local`):* drawing in a real sidebar, file dialogs of Find Textures and
-Import Clips, camera view and Space playback on 4.5 and 5.1 with a real avatar.
+Import Clips, camera view and Space playback on 4.5 and 5.1 with a real avatar; the progress
+bar updating and Blender staying usable during a render and while packing; a real avatar's
+mod loading and playing in Factorio 2.1 with skins-factored 1.4.0.
