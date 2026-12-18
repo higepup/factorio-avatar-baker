@@ -19,8 +19,8 @@ present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
 - `rig/bone_map.py` (no bpy at import): `pick_armature(objects)` takes the armature that
   deforms the most meshes (Armature modifier target, or an `ARMATURE`-type parent); ties go to
   more bones, then the name. `known_map(bone_names)` → `(table, {humanoid bone: armature bone})`.
-- Known map: exact names (case and spaces matter), no normalisation yet (that's M2). Tables,
-  tried in this order (`KNOWN_TABLES`):
+- Known map: exact names (case and spaces matter); normalised names are
+  [name detection](#name-detection-built). Tables, tried in this order (`KNOWN_TABLES`):
   - `MIXAMO` (`mixamo`): also accepts the FBX importer's `mixamorig:` / `mixamorig<N>:` prefix.
   - `CATS` (`cats`): VRChat/CATS standard, `Left arm`, `Left elbow`, `Thumb0_L`, `IndexFinger1_L`...
   - `PROTOTYPE` (`prototype`): the mixed-case VRChat base rig the earlier prototype tool was
@@ -43,7 +43,43 @@ present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
   unmapped or mapped to a bone the armature no longer has; the stored name is kept.
 - `Scene.factorio_avatar_baker_armature` (name in `bone_map.SCENE_ARMATURE`): the armature the tool works on.
   Operator `factorio_avatar_baker.map_bones` picks it when unset (or no longer in the scene),
-  applies the known map (replacing the stored one) and reports missing required bones.
+  applies `detect.apply_detected_map` (replacing the stored map) and reports the scheme and
+  missing required bones.
+
+## Name detection (built)
+
+`rig/detect.py` (no bpy at import; [decision 0014](decisions/0014-name-detection-schemes.md)):
+
+- `normalise(name)` → `(side, key)` or `None` (helper bone). Steps: NFKC (full-width `ＩＫ`,
+  `１` → ASCII); cut a `namespace:`; split on non-word characters, camelCase
+  (`lShldrBend` → `l shldr bend`, `LArm` → `l arm`), letter/digit and Latin/other-script
+  boundaries (`左足D` → `左足 d`); lowercase. Digits stay as written (`spine_01` → `spine 01`,
+  `Spine1` → `spine 1`; Biped `Finger01` ≠ `Finger1`). Prefixes dropped, repeatedly:
+  `mixamorig[N]` (`_` form), `ValveBiped`, `Bip01`/`Bip001`, `DEF`, `J_Bip|J_Adj|J_Sec` (+ `C`).
+  Side: a first or last token `l/left/r/right`, or a leading `左`/`右`. `None` for
+  `ORG-/MCH-/WGT-/VIS-` names, tokens `ik`/`twist`/`corrective`, and `捩` (MMD twist).
+- Scheme table: `{humanoid bone: candidate keys}` in preference order, written as real
+  left/centre bone names and normalised at import (the right side mirrors the keys).
+  `match_scheme` takes per humanoid bone the first candidate present whose armature bone isn't
+  used yet; when two names normalise alike, the first in bone order wins.
+- `detect_map(names)`: exact `known_map` first; the best scheme by normalised names replaces
+  it only with a better score (required bones, then all bones). Schemes aren't mixed; ties go
+  to the earlier in `SCHEMES`.
+
+| Scheme | Names (left side) | Notes |
+|---|---|---|
+| `mixamo` | from `bone_map.MIXAMO` | also `mixamorig_`, any case |
+| `cats` | from `bone_map.CATS` | `left_elbow`, `thumb0_l` |
+| `prototype` | from `bone_map.PROTOTYPE` + `UpperChest`, `LeftEye` | covers Unity Humanoid names (`LeftUpperArm`); Unity `ThumbProximal` = VRM 1.0 metacarpal, so a rig named in VRM 1.0 camelCase gets its thumb shifted by one |
+| `vroid` | `J_Bip_C_Hips`, `J_Bip_L_UpperArm`, `J_Bip_L_ToeBase`, `J_Adj_L_FaceEye`, `J_Bip_L_Thumb1` | Thumb1 = metacarpal |
+| `mmd` | 下半身 hips, 上半身, 上半身2, 上半身3, 首, 頭, あご/顎; 左目, 左肩, 左腕, 左ひじ/肘, 左手首, 左足D→左足, 左ひざD→左ひざ, 左足首D→左足首, 左足先EX→左つま先; 親指０/１/２, 人指/人差指, 中指, 薬指, 小指 １-３ | D bones preferred; IK, 捩 skipped; センター, グルーブ, 腰キャンセル, 肩P/肩C not in the table. 下半身 and 上半身 are siblings in MMD, so hips doesn't parent the spine |
+| `rigify` | DEF-spine hips, .001 spine, .002 chest, .003 upperChest, .004 neck, .006 head, DEF-jaw; DEF-shoulder/upper_arm/forearm/hand/thigh/shin/foot/toe.L; DEF-thumb.01-03.L, DEF-f_index/f_middle/f_ring/f_pinky.01-03.L | `.001` limb parts (twist) and DEF-palm unmapped; plain metarig names match too |
+| `biped` | Bip01 Pelvis hips, Spine, Spine1 chest, Spine4/3/2 upperChest, Neck/Neck1, Head/Head1; L Clavicle, UpperArm, Forearm, Hand, Thigh, Calf, Foot, Toe0; Finger0/01/02 thumb … Finger4/41/42 little | Valve (`ValveBiped.Bip01_L_…`) and 3ds Max (`Bip01 L …`) |
+| `unreal` | pelvis, spine_01, spine_02 chest, spine_05/04/03 upperChest, neck_01, head; clavicle_l, upperarm_l, lowerarm_l, hand_l, thigh_l, calf_l, foot_l, ball_l; thumb/index/middle/ring/pinky_01-03_l | UE4 and UE5; twist, `ik_` skipped; UE5 `*_metacarpal_l` unmapped |
+| `daz` | hip hips, abdomenLower/abdomen, chestLower/abdomen2 chest, chestUpper/chest upperChest, neckLower/neck, head, lowerJaw; lEye, lCollar, lShldrBend/lShldr, lForearmBend/lForeArm, lHand, lThighBend/lThigh, lShin, lFoot, lToe; lThumb/lIndex/lMid/lRing/lPinky1-3 | Genesis 3/8 and 1/2; `hip` (not `pelvis`): it parents both pelvis (legs) and abdomen (spine); G8 abdomenUpper unmapped |
+
+Name sources and licences: `NOTICE` (CATS plugin, MIT; mmd_tools, GPL-3; Rigify, GPL-2+;
+the rest are rig naming conventions, names only).
 
 ## VRM add-on humanoid data
 
@@ -138,25 +174,16 @@ Headless testing notes: enable the add-on with `bpy.ops.preferences.addon_enable
 with a restrictive licence import as `CANCELLED`; the add-on leaves a thread that keeps a
 `bpy` process from exiting, so end test scripts with `os._exit`.
 
-## Detection order (planned)
+## Detection order (1, 3, 4 planned)
 
 1. **VRM add-on data:** [above](#vrm-add-on-humanoid-data). Trust it when present.
-2. **Name tables**, after normalising names (split on separators and camelCase, lowercase,
-   strip side tokens `.L/_L/_l/L_/Left/left_/左/ L ` and prefixes like `mixamorig\d*:`, `DEF-`,
-   `Bip01 `, `ValveBiped.Bip01_`, `J_Bip_C_`/`J_Bip_L_`):
-   - Mixamo: Hips, Spine, Spine1, Spine2, Neck, Head, LeftShoulder, LeftArm, LeftForeArm, LeftHand, LeftUpLeg, LeftLeg, LeftFoot, LeftToeBase, LeftHand{Thumb,Index,Middle,Ring,Pinky}1-3.
-   - CATS / VRChat: Hips, Spine, Chest, Neck, Head, Left shoulder/arm/elbow/wrist/leg/knee/ankle/toe; mixed-case bases like the prototype rig's (`upper_arm_L`, `Hand.L`, "Left Index Proximal").
-   - MMD: 下半身 hips, 上半身 spine, 上半身2 chest, 首 neck, 頭 head, 左肩, 左腕, 左ひじ, 左手首, 左足, 左ひざ, 左足首, 左つま先; fingers 親指 人指 中指 薬指 小指. Skip IK bones (ＩＫ), センター/グルーブ/全ての親, 腰キャンセル, twist (捩), 肩P/肩C. Prefer the D bones (左足D…) when they carry the weights.
-   - Rigify: DEF- bones only (DEF-spine.001…, DEF-upper_arm.L, DEF-forearm.L, DEF-thigh.L, DEF-shin.L); `.001` limb parts are twist segments.
-   - Biped / Valve: Pelvis = hips (Bip01 itself is the root), Spine…, L Clavicle, L UpperArm, L Forearm, L Hand, L Thigh, L Calf, L Foot, L Toe0, Finger0 = thumb.
-   - Unreal: pelvis, spine_01-05, neck_01, head, clavicle_l, upperarm_l, lowerarm_l, hand_l, thigh_l, calf_l, foot_l, ball_l. Skip twist, ik_, corrective.
-   - Daz: pelvis (hip is the root), abdomenLower/Upper, chestLower/Upper, neckLower/Upper, head, lCollar, lShldrBend, lForearmBend, lHand, lThighBend, lShin, lFoot, lToe. Skip Twist bones.
+2. **Name tables:** exact, then normalised: [name detection](#name-detection-built) (built).
 3. **Topology fallback:** hips = first bone below the root with 2 chains down and 1 up;
    legs = down chains; spine = up chain to the 3-way branch; arms = sideways branches,
    hand = where 5 children fan out; left/right by X after detecting facing (foot direction).
 4. **Show the result**, let the user fix it, store it on the armature.
 
-Reusable sources (GPL-compatible, keep attribution): CATS plugin bone tables (MIT, verify),
+Reusable sources (GPL-compatible, keep attribution): CATS plugin bone tables (MIT, checked; credited in `NOTICE`),
 its GPL fork by Team Neoneko, the VRM add-on (MIT/GPL), the Retarget extension (Expy Kit fork,
 GPL-3.0), Godot's BoneMap auto-mapper (MIT) for the algorithm.
 
