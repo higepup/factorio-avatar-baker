@@ -2,8 +2,10 @@
 """Headless check for Find Textures (rig/textures.py) on a fixture with unlinked image paths.
 
 Writes small PNGs into a texture folder, builds an avatar .blend whose materials point at
-missing files (a Windows path, a relative path with another extension, a shared image) or
-have no base-colour image at all, makes the Factorio copy and runs Find Textures on it.
+missing files (a Windows path, a relative path with another extension, a shared image, an
+image with no file path) or are a plain colour, makes the Factorio copy and runs Find Textures
+on it. A plain colour (Base Color not linked) is neither warned about nor changed, even with a
+file of exactly its name in the folder.
 
 Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/textures_check.py
 (or with a Python that has the ``bpy`` module). tests/test_blender.py runs it under pytest.
@@ -79,6 +81,15 @@ def base_colour_image(mat):
     return node.image
 
 
+def assert_plain(mat, colour):
+    """``mat`` is still a plain colour: two nodes, Base Color unlinked and unchanged."""
+    socket = mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"]
+    assert not socket.is_linked, mat.name
+    assert len(mat.node_tree.nodes) == 2, [node.name for node in mat.node_tree.nodes]
+    pairs = zip(socket.default_value, colour, strict=True)
+    assert all(abs(a - b) < 1e-6 for a, b in pairs), mat.name
+
+
 def resolves_to(image, path):
     return Path(bpy.path.abspath(image.filepath)).resolve() == path.resolve()
 
@@ -99,23 +110,30 @@ def main():
     write_texture(folder / "a" / "Eyes.png", (0, 0, 255))
     write_texture(folder / "b" / "Eyes.png", (0, 255, 0))
     write_texture(work / "own" / "Skin.png", (255, 0, 0))
+    write_texture(folder / "EyeWhite.png", (255, 255, 255))
 
     bpy.ops.wm.read_homefile(use_empty=True)
     shared = bpy.data.images.new("Body.png", 4, 4)
     shared.source = "FILE"
     shared.filepath = "C:\\Avatar\\Textures\\Body.png"
     skin = bpy.data.images.load(str(work / "own" / "Skin.png"))
+    no_path = bpy.data.images.new("Face", 4, 4)
+    no_path.source = "FILE"
+    assert no_path.filepath == ""
     mats = {
         "Body": material("Body", image=shared),
         "Arms": material("Arms", image=shared),
         "Hair": material("Hair", "//missing/hair_col.TGA"),
-        "Face": material("Face"),
+        "Face": material("Face", image=no_path),
+        "EyeWhite": material("EyeWhite"),
         "Eyes": material("Eyes", "C:\\Avatar\\Eyes.png"),
         "Cloth": material("Cloth", "C:\\Avatar\\Cloth_main.png"),
         "Skin": material("Skin", image=skin),
         "Glow": material("Glow", "C:\\Avatar\\Glow.png", principled=False),
         "Plain": material("Plain", principled=False),
     }
+    white = (0.95, 0.95, 0.9, 1.0)
+    mats["EyeWhite"].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = white
     mesh_with("Avatar", mats.values())
     original = avatar_dir / "avatar.blend"
     bpy.ops.wm.save_as_mainfile(filepath=str(original))
@@ -148,7 +166,7 @@ def main():
     assert "2 files match by file name" in report.unmatched["Eyes"]
     assert "no file with a matching name" in report.unmatched["Cloth"]
     assert "no Principled BSDF" in report.unmatched["Glow"]
-    assert sorted(report.fine) == ["Arms", "Plain", "Skin"], report.fine
+    assert sorted(report.fine) == ["Arms", "EyeWhite", "Plain", "Skin"], report.fine
 
     mats = {name: bpy.data.materials[name] for name in mats}
     # Matched by the missing image's own name: relinked in place, so Arms (shared) is fixed.
@@ -159,8 +177,11 @@ def main():
     assert abs(shared.pixels[0] - 200 / 255) < 0.02, shared.pixels[0]  # loads the file
     assert shared.has_data and tuple(shared.size) == (4, 4)
     assert resolves_to(base_colour_image(mats["Hair"]), folder / "maps" / "Hair_Col.png")
-    # No image before: a new image node on the base colour, by the material name + suffix.
+    # An image with no file path: its own image, by the material name + suffix.
     assert resolves_to(base_colour_image(mats["Face"]), folder / "Face_BaseColor.png")
+    assert no_path.filepath == ""
+    # A plain colour stays one, though EyeWhite.png matches its name exactly.
+    assert_plain(mats["EyeWhite"], white)
     # Not guessed: unmatched and correct ones keep their paths.
     for name, path in untouched.items():
         assert base_colour_image(mats[name]).filepath == path, name
@@ -178,6 +199,7 @@ def main():
     again = find_textures(bpy.context.scene, folder)
     assert again.linked == {} and sorted(again.unmatched) == ["Cloth", "Eyes", "Glow"]
     assert len(bpy.data.materials["Face"].node_tree.nodes) == 3
+    assert_plain(bpy.data.materials["EyeWhite"], white)
 
     # The original file was never touched.
     bpy.ops.wm.open_mainfile(filepath=str(original))

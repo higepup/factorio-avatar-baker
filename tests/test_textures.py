@@ -53,6 +53,14 @@ def test_material_name_then_base_colour_suffix():
     assert match.by == "material name + suffix"
 
 
+def test_no_very_short_suffixes():
+    # With separators dropped, d/col/tex would turn other names into this material's.
+    for name in ("Body_D.png", "Body_col.png", "Body_tex.png", "Head.png"):
+        match = tx.match_texture(index(name), None, "Body" if name != "Head.png" else "Hea")
+        assert match.path is None, name
+    assert tx.match_texture(index("Body_Color.png"), None, "Body").path is not None
+
+
 def test_a_tie_is_reported_not_guessed():
     match = tx.match_texture(index("a/Eyes.png", "b/Eyes.png"), "Eyes.png", "Eyes")
     assert match.path is None

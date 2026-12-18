@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Find base-colour textures: link missing ones from a folder the user picks, by name.
 
-Imported avatars (VRChat FBX above all) often point at texture files that aren't there, or
-lose the texture entirely. Given a folder, each material whose base colour is missing gets
-the one file in that folder (or below) whose name matches, in this order:
+Imported avatars (VRChat FBX above all) often point at texture files that aren't there.
+Given a folder, each material whose base colour has an image node with a missing file (or
+no file path) gets the one file in that folder (or below) whose name matches, in this order:
 
 1. the missing image's own file name, ignoring case;
 2. the same file name with another image extension (``Body.tga`` → ``Body.png``);
@@ -11,7 +11,8 @@ the one file in that folder (or below) whose name matches, in this order:
 4. the material's name plus a base-colour suffix (``Body_BaseColor.png``, ``Body_albedo``...).
 
 A step that finds two or more files is a tie: the material is reported, not linked, and no
-later step runs. Nothing is matched by similarity, so a texture is never guessed.
+later step runs. Nothing is matched by similarity, so a texture is never guessed. A material
+whose base colour has no image node (a plain colour, such as eye whites) is left alone.
 
 The matching is pure Python; only :func:`find_textures` and :func:`missing_base_colour`
 need Blender, and they import ``bpy`` themselves.
@@ -29,10 +30,14 @@ IMAGE_EXTENSIONS = frozenset(
 """Files the folder scan considers (formats Blender can load)."""
 
 BASE_COLOUR_SUFFIXES = (
-    "basecolor", "basecolour", "albedo", "diffuse", "diff", "color", "colour", "col",
-    "maintex", "tex", "texture", "d",
+    "basecolor", "basecolour", "albedo", "diffuse", "diff", "color", "colour", "maintex",
+    "texture",
 )  # fmt: skip
-"""Accepted after a material's name; compared with separators removed, case ignored."""
+"""Accepted after a material's name; compared with separators removed, case ignored.
+
+No very short ones (``d``, ``col``, ``tex``): with separators removed they make other
+materials' files look like this one's (``Hea`` + ``d`` = ``Head``).
+"""
 
 _DUPLICATE_SUFFIX = re.compile(r"\.\d{3}$")
 _NOT_ALNUM = re.compile(r"[^0-9a-z]+")
@@ -240,16 +245,18 @@ def _image_nodes(socket):
 
 @dataclass
 class _Need:
-    """Where a material's base-colour file goes."""
+    """Where a material's base-colour files go."""
 
-    socket: object | None
-    """Base Color input to link a new image node to (no image node there yet)."""
     nodes: list
     """Image nodes on the base colour with a missing (or no) image."""
 
 
 def _needs(material):
-    """A :class:`_Need` for ``material``, ``None`` if its base colour is fine, or a reason."""
+    """A :class:`_Need` for ``material``, ``None`` if its base colour is fine, or a reason.
+
+    Only an image node with a missing file (or none) counts: a base colour with no image
+    node is a plain colour on purpose, and is fine.
+    """
     socket = _base_colour_socket(material)
     if socket is None:
         tree = _tree(material)
@@ -257,15 +264,14 @@ def _needs(material):
         if any(node.image is not None and _is_missing(node.image) for node in images):
             return "missing image, but no Principled BSDF base colour to link it to"
         return None
-    if not socket.is_linked:
-        return _Need(socket, [])
-    nodes = _image_nodes(socket)
-    missing = [node for node in nodes if node.image is None or _is_missing(node.image)]
-    return _Need(None, missing) if missing else None
+    missing = [
+        node for node in _image_nodes(socket) if node.image is None or _is_missing(node.image)
+    ]
+    return _Need(missing) if missing else None
 
 
 def missing_base_colour(scene) -> list[str]:
-    """Names of the scene's materials whose base-colour texture is missing or not set."""
+    """Names of the scene's materials with a missing base-colour image (plain colours aren't)."""
     return [material.name for material in _scene_materials(scene) if _needs(material) is not None]
 
 
@@ -289,24 +295,14 @@ def _load(path: Path):
     return image
 
 
-def _link_new_node(material, socket, image):
-    tree = material.node_tree
-    node = tree.nodes.new("ShaderNodeTexImage")
-    node.name = node.label = "Base Color (found)"
-    node.image = image
-    target = socket.node
-    node.location = (target.location.x - 320, target.location.y)
-    tree.links.new(node.outputs["Color"], socket)
-
-
 def find_textures(scene, folder: Path, index: TextureIndex | None = None) -> TextureReport:
     """Link the missing base-colour textures of ``scene``'s materials from ``folder``.
 
     A missing image matched by its own file name is relinked in place, which fixes every
     material that shares it. A match by material name gets its own image, so a shared
     image is not changed for the other materials. The material name is only used when the
-    base colour has one image (or none): with several, each needs its own file name.
-    Unmatched materials and images are left as they are.
+    base colour has one image node: with several, each needs its own file name. Unmatched
+    materials and images, and plain-colour materials (no image node), are left as they are.
     """
     index = index if index is not None else TextureIndex.scan(Path(folder))
     report = TextureReport()
@@ -317,14 +313,6 @@ def find_textures(scene, folder: Path, index: TextureIndex | None = None) -> Tex
             continue
         if isinstance(need, str):
             report.unmatched[material.name] = need
-            continue
-        if need.socket is not None:
-            match = match_texture(index, None, material.name)
-            if match.path is None:
-                report.unmatched[material.name] = match.reason
-            else:
-                _link_new_node(material, need.socket, _load(match.path))
-                report.linked[material.name] = [match.path]
             continue
         by_material = material.name if len(need.nodes) == 1 else ""
         for node in need.nodes:
