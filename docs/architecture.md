@@ -13,7 +13,8 @@ outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scen
 `render/workers.py` (no rendering yet), `motion/sample.py` (sample times) and the built-in
 poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
 `operators.py`) and clip import with the world-space retarget (`motion/retarget.py`;
-[motion.md](motion.md)); the other
+[motion.md](motion.md)), and the sidebar tab "Factorio" with outfit Save/Load and Preview
+Pose (`ui/`; [ui.md](ui.md)); the other
 modules listed below are planned. This is the target layout,
 derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
 
@@ -103,7 +104,10 @@ output/
   mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale,
                        placeholder icon (done, mod.md); zip and install planned
 ui/
-  panel.py, operators.py, props.py
+  panel.py             sidebar tab "Factorio": draws the rig/motion/ui operators (done, ui.md)
+  operators.py         save_outfit, load_outfit, preview_pose (decision 0021)
+  props.py             Scene.factorio_avatar_baker_preview: tier, animation, facing, frame
+  preview.py           timeline range for a clip, facing → direction; no bpy
 tests/                 pytest without Blender (conftest loads the root as the package)
   blender/*_check.py   headless Blender scripts, run by tests/test_blender.py when Blender is found
 pyproject.toml         ruff + pytest config only

@@ -119,7 +119,8 @@ per animation name for all tiers; the flipped shadow follows `running_with_gun`.
 missing). Read by attribute (5.0+ hides registered properties from `id["…"]`).
 
 Operator `factorio_avatar_baker.make_builtin_poses`: makes every built-in action for the
-scene's armature (`Scene.factorio_avatar_baker_armature`).
+scene's armature (`Scene.factorio_avatar_baker_armature`). The panel shows one dropdown per
+setting and previews it with the timeline set to the action's range ([ui.md](ui.md)).
 
 ## Limits
 
