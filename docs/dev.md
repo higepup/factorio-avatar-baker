@@ -6,7 +6,7 @@ top, subpackages next to them ([architecture.md](architecture.md)).
 ## Toolchain
 
 - Blender 4.5 LTS and 5.1 for testing (minimum 4.5, [decision 0002](decisions/0002-blender-4-5-minimum.md)).
-- Python 3.11+ with `ruff` and `pytest` for code that runs without Blender. Config is in
+- Python 3.11+ with `ruff`, `pytest` and `numpy` (Blender ships numpy) for code that runs without Blender. Config is in
   `pyproject.toml` (tool config only; the extension is described by the manifest).
 
 ## Checks (no Blender needed)
@@ -37,6 +37,10 @@ that only Blender loads. `tests/test_smoke.py` fails if a non-ui package pulls i
   ```
   Set `HOME` to a temp folder to keep it out of your real Blender config.
 - Linux release tarballs: https://download.blender.org/release/ (cloud sessions need that host allowed).
+- Without that host, the `bpy` module from PyPI is headless Blender as a Python module:
+  `uv venv -p 3.11 <dir>` then `uv pip install "bpy==4.5.*"` (4.5 needs Python 3.11; 5.1+ is
+  for 3.13). Enough for scripts such as `tests/fixtures/png/make_fixtures.py`; it can't build
+  or install the extension.
 
 ## Planned
 
