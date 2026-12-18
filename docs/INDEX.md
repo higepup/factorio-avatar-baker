@@ -14,5 +14,6 @@ Product intent lives in `design/` (owner-owned).
 | [blender-platform.md](blender-platform.md) | Manifest, review rules, background workers, API differences 4.5–5.1, EEVEE vs Cycles |
 | [bone-mapping.md](bone-mapping.md) | Bone detection, naming schemes, retargeting maths |
 | [avatar-sources.md](avatar-sources.md) | Importing avatars, materials/look, clip licences |
+| [cc0-clips.md](cc0-clips.md) | Choosing or bundling default clips; which CC0 clip covers which Factorio animation |
 | [prototype-lessons.md](prototype-lessons.md) | Render speed numbers and mistakes the prototype already made |
 | [decisions/](decisions/README.md) | Before changing a library or approach; when making a new technical choice |
