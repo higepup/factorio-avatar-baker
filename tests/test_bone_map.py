@@ -29,6 +29,50 @@ def test_cats_names():
     assert bm.CATS["rightIndexDistal"] == "IndexFinger3_R"
 
 
+# The prototype rig's names, exactly as listed in the issue (#55).
+PROTOTYPE_RIG = {
+    "hips": "hips",
+    "spine": "spine",
+    "chest": "chest",
+    "neck": "neck",
+    "head": "Head",
+}
+for _word, _tag in (("Left", "L"), ("Right", "R")):
+    _side = _word.lower()
+    PROTOTYPE_RIG.update(
+        {
+            f"{_side}UpperLeg": f"upper_leg_{_tag}",
+            f"{_side}LowerLeg": f"lower_leg_{_tag}",
+            f"{_side}Foot": f"foot_{_tag}",
+            f"{_side}Toes": f"{_word} Toes",
+            f"{_side}Shoulder": f"shoulder_{_tag}",
+            f"{_side}UpperArm": f"upper_arm_{_tag}",
+            f"{_side}LowerArm": f"lower_arm_{_tag}",
+            f"{_side}Hand": f"Hand.{_tag}",
+            f"{_side}ThumbMetacarpal": f"{_word} Thumb Proximal",
+            f"{_side}ThumbProximal": f"{_word} Thumb Intermediate",
+            f"{_side}ThumbDistal": f"{_word} Thumb Distal",
+        }
+    )
+    for _finger in ("Index", "Middle", "Ring", "Little"):
+        for _part in ("Proximal", "Intermediate", "Distal"):
+            PROTOTYPE_RIG[f"{_side}{_finger}{_part}"] = f"{_word} {_finger} {_part}"
+
+
+def test_prototype_table_is_the_issue_list():
+    assert dict(bm.PROTOTYPE) == PROTOTYPE_RIG
+    assert set(bm.PROTOTYPE) == set(humanoid.BONES) - {"jaw", "upperChest", "leftEye", "rightEye"}
+    assert len(set(bm.PROTOTYPE.values())) == len(bm.PROTOTYPE)
+
+
+def test_known_map_maps_a_prototype_rig_fully():
+    names = list(PROTOTYPE_RIG.values()) + ["Armature", "Hair_1", "Left Ear"]
+    table, mapping = bm.known_map(names)
+    assert table == "prototype"
+    assert mapping == PROTOTYPE_RIG
+    assert humanoid.missing_required(mapping) == ()
+
+
 @pytest.mark.parametrize("prefix", ["", "mixamorig:", "mixamorig1:", "mixamorig12:"])
 def test_known_map_maps_a_mixamo_rig_fully(prefix):
     names = [prefix + name for name in bm.MIXAMO.values()] + [prefix + "HeadTop_End"]
@@ -47,7 +91,7 @@ def test_known_map_picks_the_table_with_more_required_bones():
 
 
 def test_known_map_is_exact():
-    assert bm.known_map(["hips", "spine", "Mixamorig:Hips", "left_arm"]) == (None, {})
+    assert bm.known_map(["HIPS", "Spine ", "Mixamorig:Hips", "left_arm", "hand.L"]) == (None, {})
 
 
 def test_first_mixamo_namespace_wins():

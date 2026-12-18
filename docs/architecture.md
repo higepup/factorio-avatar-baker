@@ -58,7 +58,7 @@ rig/
                        (decision 0007)
   operators.py         Blender operators of the rig area (make_factorio_copy, map_bones)
   props.py             registered properties: bone map on Armature data, armature on Scene
-  bone_map.py          armature pick, known name tables (Mixamo, CATS), stored-map read/write
+  bone_map.py          armature pick, known name tables (Mixamo, CATS, prototype), stored-map read/write
                        by attribute, missing_required() (decision 0010)
   detect.py            more name tables (VRM add-on data, MMD, Rigify, Biped,
                        Unreal, Daz) + topology fallback → {humanoid bone: armature bone}

@@ -94,7 +94,7 @@ def _cats_side(word: str, tag: str) -> dict:
     return table
 
 
-#: CATS / VRChat standard names, as on the VRChat avatar the prototype was built for.
+#: CATS / VRChat standard names (what the CATS plugin renames a rig to).
 CATS: MappingProxyType = _sided(
     {
         "hips": "Hips",
@@ -108,8 +108,50 @@ CATS: MappingProxyType = _sided(
     _cats_side("Right", "R"),
 )
 
+
+def _prototype_side(word: str, tag: str) -> dict:
+    table = {
+        "Shoulder": f"shoulder_{tag}",
+        "UpperArm": f"upper_arm_{tag}",
+        "LowerArm": f"lower_arm_{tag}",
+        "Hand": f"Hand.{tag}",
+        "UpperLeg": f"upper_leg_{tag}",
+        "LowerLeg": f"lower_leg_{tag}",
+        "Foot": f"foot_{tag}",
+        "Toes": f"{word} Toes",
+    }
+    # Unity-style finger names. The thumb is shifted by one like Mixamo Thumb1 and CATS
+    # Thumb0: "Thumb Proximal" = VRM 1.0 ThumbMetacarpal, "Thumb Intermediate" = ThumbProximal.
+    for vrm, unity in zip(
+        ("Metacarpal", "Proximal", "Distal"), ("Proximal", "Intermediate", "Distal"), strict=True
+    ):
+        table["Thumb" + vrm] = f"{word} Thumb {unity}"
+    for finger in ("Index", "Middle", "Ring", "Little"):
+        for part in ("Proximal", "Intermediate", "Distal"):
+            table[finger + part] = f"{word} {finger} {part}"
+    return table
+
+
+#: Mixed-case VRChat base rig the earlier prototype tool was built for: ``Head``,
+#: ``upper_arm_L``, ``Hand.L``, ``Left Toes``, ``Left Index Proximal``. No upperChest, eyes, jaw.
+PROTOTYPE: MappingProxyType = _sided(
+    {
+        "hips": "hips",
+        "spine": "spine",
+        "chest": "chest",
+        "neck": "neck",
+        "head": "Head",
+    },
+    _prototype_side("Left", "L"),
+    _prototype_side("Right", "R"),
+)
+
 #: The known map: name tables tried in order, matched by exact bone name.
-KNOWN_TABLES: tuple[tuple[str, MappingProxyType], ...] = (("mixamo", MIXAMO), ("cats", CATS))
+KNOWN_TABLES: tuple[tuple[str, MappingProxyType], ...] = (
+    ("mixamo", MIXAMO),
+    ("cats", CATS),
+    ("prototype", PROTOTYPE),
+)
 
 
 def _key(table_name: str, bone_name: str) -> str:
