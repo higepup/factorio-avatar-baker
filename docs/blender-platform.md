@@ -9,7 +9,9 @@
 - extensions.blender.org: GPL-3.0-or-later code, CC0 bundled assets.
 - No wheels: numpy ships with Blender; PNGs are written by our own small writer or `bpy`
   image saving. Python is 3.11 in 4.5–5.0 and 3.13 in 5.1, so binary wheels would need both.
-- Build: `blender --command extension build`.
+- Build: `blender --command extension build`. The repo root is the package, so the manifest's
+  `[build] paths_exclude_pattern` keeps docs, tests and tooling out of the zip; setting it
+  replaces Blender's default excludes (`__pycache__/`, `/.*`, `/*.zip`), which are repeated there.
 - Docs: https://docs.blender.org/manual/en/latest/advanced/extensions/getting_started.html
 
 ## Review rules that affect us

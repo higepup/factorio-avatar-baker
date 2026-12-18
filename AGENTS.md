@@ -54,7 +54,7 @@ branch named after a tool. Branches are `issue-<n>-short-name`.
 
 ## Code layout
 
-Not decided yet. The planned layout is in [docs/architecture.md](docs/architecture.md).
+The repo root is the extension package. Layout: [docs/architecture.md](docs/architecture.md).
 
 ## Checks before finishing
 

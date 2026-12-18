@@ -4,7 +4,7 @@ A Blender extension that turns any humanoid 3D avatar (VRChat, Resonite, VRM, MM
 downloaded model) into a Factorio character skin mod built on
 [skins-factored](https://mods.factorio.com/mod/skins-factored).
 
-**Status: planning.** Nothing is implemented yet.
+**Status: early development.** An empty extension skeleton; nothing usable yet.
 
 - What it should do: [design/vision.md](design/vision.md)
 - How it will be built: [docs/architecture.md](docs/architecture.md)
