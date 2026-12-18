@@ -14,7 +14,26 @@ The set lives in `contract/humanoid.py` (`BONES`, `REQUIRED`, `OPTIONAL`, `PAREN
 `PARENT` is the spec parent; when an optional bone is missing, a bone hangs off its nearest
 present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
 
-## Detection order
+## Armature pick and stored map (built)
+
+- `rig/bone_map.py` (no bpy at import): `pick_armature(objects)` takes the armature that
+  deforms the most meshes (Armature modifier target, or an `ARMATURE`-type parent); ties go to
+  more bones, then the name. `known_map(bone_names)` → `(table, {humanoid bone: armature bone})`.
+- Known map: exact names, no normalisation yet (that's M2). Tables: `MIXAMO` (also accepts the
+  FBX importer's `mixamorig:` / `mixamorig<N>:` prefix) and `CATS` (VRChat/CATS standard:
+  `Left arm`, `Left elbow`, `Thumb0_L`, `IndexFinger1_L`...). Tables aren't mixed: the one with
+  the most required bones wins, then the most bones. Neither has `jaw`. Mixamo `Thumb1` and
+  CATS `Thumb0` = VRM 1.0 `ThumbMetacarpal`; Mixamo `Pinky` = `Little`.
+- Storage ([decision 0010](decisions/0010-bone-map-storage.md)): `Armature.factorio_avatar_baker_bone_map`,
+  a registered property group (`rig/props.py`) with one `StringProperty` per humanoid bone
+  ("" = unmapped), on the armature **data**. Read and write only through `read_map` /
+  `write_map` (attribute access). `missing_required(armature)` lists required bones that are
+  unmapped or mapped to a bone the armature no longer has; the stored name is kept.
+- `Scene.factorio_avatar_baker_armature`: the armature the tool works on.
+  Operator `factorio_avatar_baker.map_bones` picks it when unset (or no longer in the scene),
+  applies the known map (replacing the stored one) and reports missing required bones.
+
+## Detection order (planned)
 
 1. **VRM add-on data:** `armature.data.vrm_addon_extension` holds an explicit map (0.x and 1.0
    layouts differ; check the add-on's scripting API: https://vrm-addon-for-blender.info/en/scripting-api).

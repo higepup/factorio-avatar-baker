@@ -2,9 +2,11 @@
 
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 `contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), the working copy
-(`rig/working_copy.py`, `rig/operators.py`), outfits per tier in `render/look.py`
-([outfits.md](outfits.md)), the worker launch in `render/workers.py` (no rendering yet)
-and `motion/sample.py` (sample times); the other modules listed below are planned. This is the target layout,
+(`rig/working_copy.py`, `rig/operators.py`), the armature pick and stored bone map with the
+known Mixamo/CATS names (`rig/bone_map.py`, `rig/props.py`; [bone-mapping.md](bone-mapping.md)),
+outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the worker launch in
+`render/workers.py` (no rendering yet) and `motion/sample.py` (sample times); the other
+modules listed below are planned. This is the target layout,
 derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
 
 ## Pipeline
@@ -54,8 +56,11 @@ contract/              pure data: animations, tiers, crop boxes, humanoid bones,
 rig/
   working_copy.py      "Make Factorio copy": copy path naming, marker, make_working_copy()
                        (decision 0007)
-  operators.py         Blender operators of the rig area (factorio_avatar_baker.make_factorio_copy)
-  detect.py            name tables (VRM add-on data, Mixamo, MMD, CATS, Rigify, Biped,
+  operators.py         Blender operators of the rig area (make_factorio_copy, map_bones)
+  props.py             registered properties: bone map on Armature data, armature on Scene
+  bone_map.py          armature pick, known name tables (Mixamo, CATS), stored-map read/write
+                       by attribute, missing_required() (decision 0010)
+  detect.py            more name tables (VRM add-on data, MMD, Rigify, Biped,
                        Unreal, Daz) + topology fallback → {humanoid bone: armature bone}
   textures.py          find base-colour textures by name in a folder
 motion/

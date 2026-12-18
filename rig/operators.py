@@ -3,6 +3,8 @@
 
 import bpy
 
+from .bone_map import apply_known_map, missing_required, pick_armature
+from .props import SCENE_ARMATURE
 from .working_copy import WorkingCopyError, make_working_copy
 
 
@@ -26,7 +28,38 @@ class FACTORIO_AVATAR_BAKER_OT_make_factorio_copy(bpy.types.Operator):
         return {"FINISHED"}
 
 
-_CLASSES = (FACTORIO_AVATAR_BAKER_OT_make_factorio_copy,)
+class FACTORIO_AVATAR_BAKER_OT_map_bones(bpy.types.Operator):
+    """Pick the avatar's armature (unless one is set) and map its bones to the humanoid set by
+    known bone names. Replaces the stored mapping"""
+
+    bl_idname = "factorio_avatar_baker.map_bones"
+    bl_label = "Map Bones"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        scene = context.scene
+        armature = getattr(scene, SCENE_ARMATURE)
+        if armature is None or armature.name not in scene.objects:
+            armature = pick_armature(scene.objects)
+            if armature is None:
+                self.report({"ERROR"}, "No armature in this scene")
+                return {"CANCELLED"}
+            setattr(scene, SCENE_ARMATURE, armature)
+        table, mapping = apply_known_map(armature)
+        missing = missing_required(armature)
+        source = f"{table} names" if table else "no known names"
+        if missing:
+            self.report(
+                {"WARNING"},
+                f"{armature.name}: {len(mapping)} bones mapped ({source}); "
+                f"missing required: {', '.join(missing)}",
+            )
+        else:
+            self.report({"INFO"}, f"{armature.name}: {len(mapping)} bones mapped ({source})")
+        return {"FINISHED"}
+
+
+_CLASSES = (FACTORIO_AVATAR_BAKER_OT_make_factorio_copy, FACTORIO_AVATAR_BAKER_OT_map_bones)
 
 
 def register():
