@@ -1,0 +1,317 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Colour and shadow passes: one (tier, animation, direction, frame) → its frame PNGs.
+
+:func:`render_frame` poses the avatar (outfit look, prop, action, time, heading) and writes
+one PNG per layer of the animation at ``contract.animations.frame_path``:
+
+- **main** (colour): the avatar and its prop on a transparent background; the shadow
+  catcher is hidden.
+- **shadow**: the avatar is invisible to the camera but still casts shadows onto the
+  shadow catcher. Written black, with alpha = shadow strength (``output/sheets.py`` cleans
+  it when packing).
+
+The camera stays framed on ``scene.full_box()`` and the render border is the layer's crop
+box, cropped to the border, so every frame is exactly its crop-box size.
+
+Engine-specific settings live in an :class:`Engine` (``ENGINES``); only Cycles exists now.
+An EEVEE engine plugs in by giving its own settings per pass and its own
+:meth:`Engine.shadow_alpha` (EEVEE has no shadow catcher: alpha = 1 − ground brightness).
+
+Pure helpers (heading maths, sample time, shadow conversion) have no bpy; the rest imports
+``bpy`` inside functions so plain pytest can import this module.
+"""
+
+import math
+import os
+from contextlib import contextmanager
+from pathlib import Path
+
+import numpy as np
+
+from ..contract.animations import (
+    FLIPPED_SHADOW,
+    MAIN,
+    SHADOW,
+    animation,
+    direction_angle,
+    frame_path,
+)
+from ..motion.sample import animation_sample_times
+from ..output.png import read_png, read_png_size, write_png
+from . import scene as render_scene
+
+CYCLES = "CYCLES"
+#: Engine used when none is named.
+DEFAULT_ENGINE = CYCLES
+
+#: Colour-management view: plain sRGB, so sprite colours are the material colours.
+VIEW_TRANSFORM = "Standard"
+
+
+class PassError(RuntimeError):
+    """A frame can't be rendered (no armature, wrong output size, ...)."""
+
+
+# --- engines -------------------------------------------------------------------------------
+
+
+class Engine:
+    """Engine settings for the two passes. Subclass per render engine.
+
+    ``colour(scene)`` and ``shadow(scene)`` are context managers: they set what the pass
+    needs and put the scene's own values back afterwards.
+    """
+
+    id = ""
+    #: Blender's ``RenderSettings.engine`` ids to try, newest first.
+    blender_ids = ()
+
+    def setup(self, scene):
+        render = scene.render
+        for engine_id in self.blender_ids:
+            try:
+                render.engine = engine_id
+                return
+            except TypeError:
+                continue
+        raise PassError(f"render engine {self.id} is not available")
+
+    @contextmanager
+    def colour(self, scene):
+        yield
+
+    @contextmanager
+    def shadow(self, scene):
+        yield
+
+    def shadow_alpha(self, rgba: np.ndarray) -> np.ndarray:
+        """Shadow strength (uint8, ``(h, w)``) from the shadow pass's RGBA."""
+        return rgba[:, :, 3]
+
+
+@contextmanager
+def _keep(block, **values):
+    """Set attributes of ``block`` for the duration, then restore them."""
+    old = {name: getattr(block, name) for name in values}
+    try:
+        for name, value in values.items():
+            setattr(block, name, value)
+        yield
+    finally:
+        for name, value in old.items():
+            setattr(block, name, value)
+
+
+class Cycles(Engine):
+    """Cycles: the shadow catcher gives the shadow as alpha on a transparent film."""
+
+    id = CYCLES
+    blender_ids = ("CYCLES",)
+    COLOUR_SAMPLES = 16
+    SHADOW_SAMPLES = 4
+    SHADOW_BOUNCES = 0
+    DENOISER = "OPENIMAGEDENOISE"
+
+    def setup(self, scene):
+        super().setup(scene)
+        try:
+            scene.cycles.denoiser = self.DENOISER
+        except TypeError:
+            pass  # a build without OIDN keeps its default denoiser
+
+    @contextmanager
+    def colour(self, scene):
+        catcher = render_scene.own_objects(scene).get(render_scene.SHADOW_CATCHER)
+        with _keep(scene.cycles, samples=self.COLOUR_SAMPLES, use_denoising=True):
+            if catcher is None:
+                yield
+            else:
+                with _keep(catcher, hide_render=True):
+                    yield
+
+    @contextmanager
+    def shadow(self, scene):
+        catcher = render_scene.own_objects(scene).get(render_scene.SHADOW_CATCHER)
+        if catcher is None:
+            raise PassError("no shadow catcher: run render.scene.build first")
+        casters = [obj for obj in _avatar_objects(scene) if obj.visible_camera]
+        with _keep(scene.cycles, samples=self.SHADOW_SAMPLES, use_denoising=False,
+                   max_bounces=self.SHADOW_BOUNCES), _keep(catcher, hide_render=False):
+            for obj in casters:
+                obj.visible_camera = False
+            try:
+                yield
+            finally:
+                for obj in casters:
+                    obj.visible_camera = True
+
+
+ENGINES = {CYCLES: Cycles()}
+
+
+def engine(engine_id: str = DEFAULT_ENGINE) -> Engine:
+    try:
+        return ENGINES[engine_id]
+    except KeyError:
+        known = ", ".join(ENGINES)
+        raise KeyError(f"unknown render engine {engine_id!r}; known: {known}") from None
+
+
+# --- pure helpers --------------------------------------------------------------------------
+
+
+def heading_deg(forward_x: float, forward_y: float) -> float:
+    """Heading of a world-space forward vector, degrees clockwise from north (+Y), 0..360."""
+    if math.hypot(forward_x, forward_y) < 1e-9:
+        raise PassError("the avatar faces straight up or down; can't find its heading")
+    return math.degrees(math.atan2(forward_x, forward_y)) % 360.0
+
+
+def turn_z(current_heading: float, direction: int, directions: int) -> float:
+    """World Z rotation (radians, counter-clockwise from above) turning an avatar facing
+    ``current_heading`` to face Factorio ``direction``."""
+    target = direction_angle(direction, directions)
+    return math.radians(-((target - current_heading) % 360.0))
+
+
+def frame_time(frame_range, anim, frame: int) -> float:
+    """The action time of frame ``frame`` (0-based) of contract animation ``anim``."""
+    if not 0 <= frame < anim.frames:
+        raise IndexError(f"frame {frame} out of range 0..{anim.frames - 1}")
+    return animation_sample_times(frame_range, anim)[frame]
+
+
+def shadow_frame(alpha: np.ndarray) -> np.ndarray:
+    """A shadow frame for ``output/sheets.py``: black, alpha = shadow strength."""
+    out = np.zeros((*alpha.shape, 4), dtype=np.uint8)
+    out[:, :, 3] = alpha
+    return out
+
+
+# --- scene ---------------------------------------------------------------------------------
+
+
+def _avatar_objects(scene):
+    """Objects that render as the avatar: everything rendered except the scene's own camera,
+    sun and shadow catcher (props included)."""
+    own = render_scene.own_objects(scene)
+    skip = {own.get(role) for role in (render_scene.CAMERA, render_scene.SUN,
+                                       render_scene.SHADOW_CATCHER)}
+    return [obj for obj in scene.objects
+            if obj not in skip and not obj.hide_render and hasattr(obj, "visible_camera")]
+
+
+def setup(scene, engine_id: str = DEFAULT_ENGINE) -> Engine:
+    """Render settings shared by both passes: engine, transparent film, 8-bit RGBA PNG,
+    plain sRGB colour, camera framed on ``full_box()``. Idempotent."""
+    eng = engine(engine_id)
+    if render_scene.CAMERA not in render_scene.own_objects(scene):
+        raise PassError("no Factorio camera: run render.scene.build first")
+    eng.setup(scene)
+    render = scene.render
+    render.film_transparent = True
+    render.use_file_extension = False
+    render.dither_intensity = 0.0
+    image = render.image_settings
+    image.file_format = "PNG"
+    image.color_mode = "RGBA"
+    image.color_depth = "8"
+    view = scene.view_settings
+    view.view_transform = VIEW_TRANSFORM
+    view.look = "None"
+    view.exposure = 0.0
+    view.gamma = 1.0
+    view.use_curve_mapping = False
+    render_scene.frame_camera(scene, render_scene.full_box())
+    return eng
+
+
+@contextmanager
+def posed(scene, tier_id: str, animation_name: str, direction: int, frame: int):
+    """Pose the scene's avatar for one frame; the armature's transform is put back after.
+
+    Applies the tier's outfit look (``render/look.py``), shows the animation's prop, plays
+    its action (``motion.actions.action_for``) at the frame's sample time, and turns the
+    armature about the anchor (world Z axis) to face ``direction``. The flipped shadow
+    animation is also mirrored left-right (world X). The look, prop, action and scene frame
+    stay set afterwards.
+    """
+    from mathutils import Matrix
+
+    from ..motion.actions import Rig, action_for, assign_action
+    from . import look
+
+    anim = animation(tier_id, animation_name)
+    if not 0 <= direction < anim.directions:
+        raise IndexError(f"direction {direction} out of range 0..{anim.directions - 1}")
+    armature = render_scene.armature_of(scene)
+    if armature is None:
+        raise PassError("no armature: set the scene's armature first")
+
+    look.apply(scene, tier_id)
+    render_scene.show_prop(scene, anim.prop)
+    action = action_for(scene, armature, tier_id, animation_name)
+    assign_action(armature, action)
+    time = frame_time(tuple(action.frame_range), anim, frame)
+    whole = math.floor(time)
+    scene.frame_set(whole, subframe=time - whole)
+
+    base = armature.matrix_world.copy()
+    forward = base.to_3x3() @ Rig(armature).frame.col[1]
+    turn = Matrix.Rotation(turn_z(heading_deg(forward.x, forward.y), direction,
+                                  anim.directions), 4, "Z")
+    if animation_name == FLIPPED_SHADOW:
+        turn = Matrix.Diagonal((-1.0, 1.0, 1.0, 1.0)) @ turn
+    armature.matrix_world = turn @ base
+    try:
+        yield armature
+    finally:
+        armature.matrix_world = base
+
+
+def render_layer(scene, layer: str, box, path, engine_id: str = DEFAULT_ENGINE) -> Path:
+    """Render the posed scene's ``layer`` (``MAIN`` or ``SHADOW``) inside crop ``box`` to
+    ``path`` at exactly ``box``'s size. Call :func:`setup` first. Written via a ``.tmp``
+    file, so an interrupted render never leaves a half-written frame under the real name."""
+    import bpy
+
+    eng = engine(engine_id)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    render = scene.render
+    render_scene.set_border(scene, box)
+    render.use_crop_to_border = True
+    render.filepath = str(tmp)
+    passes = {MAIN: eng.colour, SHADOW: eng.shadow}
+    if layer not in passes:
+        raise KeyError(f"unknown layer {layer!r}")
+    try:
+        with passes[layer](scene):
+            bpy.ops.render.render(write_still=True, scene=scene.name)
+        size = read_png_size(tmp)
+        if size != (box.width, box.height):
+            raise PassError(f"{path.name}: rendered {size[0]}×{size[1]}, "
+                            f"crop box is {box.width}×{box.height}")
+        if layer == SHADOW:
+            write_png(tmp, shadow_frame(eng.shadow_alpha(read_png(tmp))))
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return path
+
+
+def render_frame(scene, frame_dir, tier_id: str, animation_name: str, direction: int,
+                 frame: int, engine_id: str = DEFAULT_ENGINE) -> dict:
+    """Render every layer of one frame into ``frame_dir`` (at ``frame_path`` names).
+    Returns ``{layer: path}``. The scene needs ``render.scene.build`` and a mapped
+    armature (``Scene.factorio_avatar_baker_armature``)."""
+    anim = animation(tier_id, animation_name)
+    setup(scene, engine_id)
+    written = {}
+    with posed(scene, tier_id, animation_name, direction, frame):
+        for layer in anim.layers:
+            path = Path(frame_dir) / frame_path(tier_id, animation_name, direction, frame, layer)
+            written[layer] = render_layer(scene, layer, anim.boxes[layer], path, engine_id)
+    return written

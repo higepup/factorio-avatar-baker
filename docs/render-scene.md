@@ -46,8 +46,8 @@ Pure maths at module level (no bpy); the scene functions import `bpy`/`mathutils
   New props start hidden; `build` keeps the visibility of existing ones.
 - A prop hidden with `show_prop` is also out of the viewport depsgraph (`hide_viewport`),
   so its `matrix_world` isn't evaluated until it is shown.
-- Not done here: scaling or placing the avatar, world/film settings, render engine and
-  passes (M1-13).
+- Not done here: scaling or placing the avatar. World/film settings, render engine and
+  passes: `render/passes.py` ([passes.md](passes.md)).
 
 *Unverified:* the prop orientation and grip point on real avatars and clips (`needs-local`).
 
