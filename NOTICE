@@ -26,3 +26,13 @@ Bone-naming conventions of these rigs are listed as names only (no files from th
 included); the names and trademarks belong to their owners: Adobe Mixamo, Autodesk 3ds Max
 Biped, Valve's ValveBiped (Source engine), Epic Games' Unreal Engine mannequin, Daz 3D
 Genesis, pixiv VRoid Studio, and the MMD semi-standard bones (足D, 足先EX, 親指０, 上半身2).
+
+VRM add-on humanoid data (rig/vrm_addon.py)
+===========================================
+
+rig/vrm_addon.py reads the humanoid map that the VRM Add-on for Blender stores on an
+armature. No code of the add-on is included; the stored data layout (property names, the
+bone UUID link, the VRM 0.x thumb names) was taken from its source as a reference:
+
+- VRM Add-on for Blender, https://github.com/saturday06/VRM-Addon-for-Blender
+  Copyright saturday06 and contributors. MIT License or GPL-3.0-or-later.
