@@ -20,7 +20,8 @@ Researched for Factorio 2.1 with Space Age. Marked *unverified* where sources di
   `factorio_version` 2.1, `schema_version` 2, `icon` and `armor_animations` required, the
   locale keys above. Its skin-id check is `^[%w_-]+$`, at most 171 characters, not `engineer`.
 - skins-factored replaces `character.animations` with the skin's list as given: per-tier
-  vanilla extras (the mech tier's smoke settings) are not filled in for the skin.
+  vanilla extras (the mech tier's smoke settings) are not filled in for the skin. Our
+  `animations.lua` copies the smoke fields from vanilla itself ([mod.md](mod.md#vanilla-smoke)).
 - One mod may register several skins; we use one skin per mod. Our files: [mod.md](mod.md).
 
 ## CharacterArmorAnimation

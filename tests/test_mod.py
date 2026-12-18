@@ -187,24 +187,55 @@ def test_split_layer_uses_filenames(monkeypatch):
     assert f"lines_per_file = {split.lines_per_file}," in lua
 
 
+# A stand-in for vanilla's data.raw.character.character.animations: smoke only on mech, a
+# decoy smoke field on another tier, and non-smoke fields that must not be copied.
+_VANILLA_DATA_RAW = """
+data = {raw = {character = {character = {animations = {
+  {idle = "vanilla-none"},
+  {armors = {"power-armor", "power-armor-mk2"}, smoke_cycles_per_tick = 99},
+  {
+    armors = {"mech-armor"},
+    idle_with_gun = "vanilla-mech",
+    smoke_in_air = {{name = "smoke", frequency = 2, position = {0, 0.5}}},
+    smoke_cycles_per_tick = 0.25,
+    extra_smoke_cycles_per_tile = 1.5,
+  },
+}}}}}
+"""
+
+
+def _run_mod_lua(lupa, files, *, space_age: bool, data_raw: str | None = _VANILLA_DATA_RAW):
+    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(
+        "skins_factored = {schema_version = 2, ids = {}, skins = {}}\n"
+        "function skins_factored.register_skin_id(id)\n"
+        "  table.insert(skins_factored.ids, id)\n"
+        "end\n"
+        "function skins_factored.create_skin(id, o) skins_factored.skins[id] = o end\n"
+        # Factorio's lualib provides table.deepcopy at data stage.
+        "function table.deepcopy(o)\n"
+        "  if type(o) ~= 'table' then return o end\n"
+        "  local c = {}\n"
+        "  for k, v in pairs(o) do c[k] = table.deepcopy(v) end\n"
+        "  return c\n"
+        "end\n"
+    )
+    if data_raw is not None:
+        lua.execute(data_raw)
+    lua.globals().mods = lua.table_from({"space-age": "2.0.0"} if space_age else {})
+    lua.globals()._animations_src = files["animations.lua"]
+    lua.execute("package.preload.animations = function() return load(_animations_src)() end")
+    lua.execute(files["settings.lua"])
+    lua.execute(files["data.lua"])
+    return lua
+
+
 def test_lua_loads_with_stub_skins_factored():
     """The Lua runs and builds the tables skins-factored gets (needs the optional ``lupa``)."""
     lupa = pytest.importorskip("lupa")
     files = mod.lua_files(SPEC)
     for with_space_age in (False, True):
-        lua = lupa.LuaRuntime(unpack_returned_tuples=True)
-        lua.execute(
-            "skins_factored = {schema_version = 2, ids = {}, skins = {}}\n"
-            "function skins_factored.register_skin_id(id)\n"
-            "  table.insert(skins_factored.ids, id)\n"
-            "end\n"
-            "function skins_factored.create_skin(id, o) skins_factored.skins[id] = o end\n"
-        )
-        lua.globals().mods = lua.table_from({"space-age": "2.0.0"} if with_space_age else {})
-        lua.globals()._animations_src = files["animations.lua"]
-        lua.execute("package.preload.animations = function() return load(_animations_src)() end")
-        lua.execute(files["settings.lua"])
-        lua.execute(files["data.lua"])
+        lua = _run_mod_lua(lupa, files, space_age=with_space_age)
         sf = lua.globals().skins_factored
         assert list(sf.ids.values()) == ["nova"]
         skin = sf.skins["nova"]
@@ -218,6 +249,34 @@ def test_lua_loads_with_stub_skins_factored():
         assert (main.frame_count, main.direction_count, main.scale) == (22, 8, 0.5)
         assert none.idle.layers[2].draw_as_shadow is True
         assert list(none.mining_with_tool_particles_animation_positions.values()) == [19]
+        for tier in tiers[:3]:
+            assert tier.smoke_cycles_per_tick is None
+
+
+def test_mech_tier_copies_vanilla_smoke():
+    lupa = pytest.importorskip("lupa")
+    lua = _run_mod_lua(lupa, mod.lua_files(SPEC), space_age=True)
+    mech = list(lua.globals().skins_factored.skins["nova"].armor_animations.values())[3]
+    assert list(mech.armors.values()) == ["mech-armor"]
+    assert mech.smoke_cycles_per_tick == 0.25
+    assert mech.extra_smoke_cycles_per_tile == 1.5
+    smoke = mech.smoke_in_air[1]
+    assert (smoke.name, smoke.frequency, tuple(smoke.position.values())) == ("smoke", 2, (0, 0.5))
+    # Only *smoke* fields: our own sheets stay, vanilla's other fields don't come along.
+    assert mech.idle_with_gun.layers is not None
+    # A copy, not vanilla's table.
+    vanilla = lua.eval("data.raw.character.character.animations[3]")
+    assert lua.eval("rawequal")(mech.smoke_in_air, vanilla.smoke_in_air) is False
+
+
+def test_mech_tier_without_vanilla_smoke_still_loads():
+    """No vanilla mech entry (or no data.raw.character): the tier just has no smoke."""
+    lupa = pytest.importorskip("lupa")
+    files = mod.lua_files(SPEC)
+    for data_raw in ("data = {raw = {}}", "data = {raw = {character = {character = {}}}}"):
+        lua = _run_mod_lua(lupa, files, space_age=True, data_raw=data_raw)
+        mech = list(lua.globals().skins_factored.skins["nova"].armor_animations.values())[3]
+        assert mech.smoke_in_air is None and mech.idle_with_gun is not None
 
 
 def test_schema_mismatch_errors():
