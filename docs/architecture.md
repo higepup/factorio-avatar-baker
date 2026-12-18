@@ -1,7 +1,7 @@
 # Architecture (planned)
 
-The skeleton exists (manifest, `__init__.py`, empty subpackages, smoke tests); modules
-listed below are planned. This is the target layout, derived from a working single-file
+The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests) and `output/png.py`
+([png.md](png.md)); the other modules listed below are planned. This is the target layout, derived from a working single-file
 prototype ([prototype-lessons.md](prototype-lessons.md)).
 
 ## Pipeline

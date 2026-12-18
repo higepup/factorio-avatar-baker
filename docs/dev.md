@@ -37,6 +37,10 @@ that only Blender loads. `tests/test_smoke.py` fails if a non-ui package pulls i
   ```
   Set `HOME` to a temp folder to keep it out of your real Blender config.
 - Linux release tarballs: https://download.blender.org/release/ (cloud sessions need that host allowed).
+- Without that host, the `bpy` module from PyPI is headless Blender as a Python module:
+  `uv venv -p 3.11 <dir>` then `uv pip install "bpy==4.5.*"` (4.5 needs Python 3.11; 5.1+ is
+  for 3.13). Enough for scripts such as `tests/fixtures/png/make_fixtures.py`; it can't build
+  or install the extension.
 
 ## Planned
 
