@@ -48,6 +48,8 @@ Tier ids are the contract's (`none`, `heavy`, `power`, `mech`); others raise `Ke
   collection can stay out of the viewport or the render even when its look shows it.
 - Shape key values driven by drivers or animated by the action are overridden at frame
   change; outfits should use plain values.
+- The panel's Save/Load buttons per tier are `factorio_avatar_baker.save_outfit` /
+  `load_outfit` ([ui.md](ui.md)).
 - `render/passes.posed` calls `apply(scene, tier)` before each frame ([passes.md](passes.md)).
 
 Check: `tests/blender/look_check.py` (headless), `tests/test_look.py` (no Blender).

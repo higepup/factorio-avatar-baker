@@ -9,7 +9,15 @@ by plain pytest.
 
 import importlib
 
-_MODULES = ("rig.props", "rig.operators", "motion.props", "motion.operators")
+_MODULES = (
+    "rig.props",
+    "rig.operators",
+    "motion.props",
+    "motion.operators",
+    "ui.props",
+    "ui.operators",
+    "ui.panel",
+)
 
 
 def _modules():

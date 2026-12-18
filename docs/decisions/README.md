@@ -33,3 +33,4 @@ Consequences: what this makes easy / hard
 | [0018](0018-topology-fallback.md) | Topology fallback: mirrored limb pairs, facing from the feet, last resort after names |
 | [0019](0019-texture-finder-by-name.md) | Texture finder: exact names in four steps, a tie is reported, working copy only |
 | [0020](0020-generated-lua-text.md) | Generated Lua: explicit tables from our own serializer, pinned by a snapshot |
+| [0021](0021-panel-preview-timeline.md) | Panel: one sidebar tab over the existing operators; preview owns the timeline and the facing |
