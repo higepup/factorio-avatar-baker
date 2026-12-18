@@ -27,10 +27,33 @@ https://developer.blender.org/docs/handbook/extensions/moderation/guidelines/
 
 ## Background workers
 
-- Binary: `bpy.app.binary_path`. Package: `__package__`, passed to the child as an argument.
-- Child: `[binary, "-b", blend, "--addons", pkg, "--python-expr", "import importlib, sys; importlib.import_module(sys.argv[sys.argv.index('--') + 1] + '.render.workers').main()", "--", pkg, ...]`.
-  *Unverified*: whether `--addons` is needed when the extension is already enabled; test it.
+Implemented in `render/workers.py` (`child_command`, `main`). Verified on the official
+Linux builds of 4.5 LTS, 5.0 and 5.1 with the extension installed from a built zip.
+
+- Binary: `bpy.app.binary_path`. Package: `__package__` of the extension root
+  (`bl_ext.<repo>.factorio_avatar_baker`), passed to the child after `--`.
+- Child command:
+  ```
+  <binary> -b <copy>.blend --addons <pkg> --python-exit-code 1 \
+    --python-expr "import importlib, sys; importlib.import_module(sys.argv[sys.argv.index('--') + 1] + '.render.workers').main()" \
+    -- <pkg> <worker args...>
+  ```
+- `--addons` is **not** needed for the import: an installed extension's `bl_ext.<repo>`
+  package is importable in the child whether it is enabled in the preferences or not, and
+  even with `--factory-startup`. It *is* needed for `register()` to run when the extension
+  isn't enabled in the *saved* preferences (enabled this session, preferences not saved).
+  We always pass it; it is cheap and harmless when already enabled. It registers the
+  extension but doesn't add it to `preferences.addons`: check registration with
+  `addon_utils.check(pkg)[1]`.
+- No `--factory-startup`: the child should keep the user's preferences (Cycles compute device).
+- `--python-exit-code 1`: a failed import or an exception in `main()` exits with 1, so the
+  parent sees it through `Popen.poll()`.
+- `main()` currently prints one line, `FAB_WORKER_READY {json}` (package, Blender and Python
+  version, registered), and exits; rendering comes later.
 - `--python <file>` breaks relative imports; don't use it.
+- RAM (Linux, rough): an idle child with the default scene is ~250 MB RSS; a Cycles CPU render
+  of the default scene at 512 px is ~550 MB. Real avatars add their meshes and textures on top,
+  so budget per worker from the avatar size, not from these numbers.
 
 ## Version support: 4.5 LTS to 5.1
 

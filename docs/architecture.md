@@ -1,10 +1,10 @@
 # Architecture (planned)
 
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
-`contract/humanoid.py`, `output/png.py` ([png.md](png.md)) and the working copy
-(`rig/working_copy.py`, `rig/operators.py`); the other modules listed below are planned. This
-is the target layout, derived from a working single-file prototype
-([prototype-lessons.md](prototype-lessons.md)).
+`contract/humanoid.py`, `output/png.py` ([png.md](png.md)), the working copy
+(`rig/working_copy.py`, `rig/operators.py`) and the worker launch in `render/workers.py` (no
+rendering yet); the other modules listed below are planned. This is the target layout,
+derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
 
 ## Pipeline
 
@@ -85,8 +85,8 @@ That's what keeps the mod version stable across re-renders
 ## Worker model
 
 The UI saves the working copy, then starts N background Blenders
-(`bpy.app.binary_path -b <copy>.blend --python-expr "import <package>.render.workers ..."`)
-with `--addons <__package__>` so the extension package imports in the child. Each worker
+(`bpy.app.binary_path -b <copy>.blend --addons <__package__> --python-expr ...`; the exact
+command and why each flag is there are in [blender-platform.md](blender-platform.md#background-workers)). Each worker
 renders its share of (tier, animation, direction) units and writes frames to a temp folder
 under the output folder; the parent polls, writes a progress file, then packs sheets.
 Liveness is tracked with `Popen.poll()` (no ctypes). See [blender-platform.md](blender-platform.md).
