@@ -9,8 +9,8 @@ normalised naming schemes, the VRM add-on's map first and the topology fallback 
 [bone-mapping.md](bone-mapping.md)), the texture finder (`rig/textures.py`; [textures.md](textures.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scene in
 `render/scene.py` ([render-scene.md](render-scene.md)), the colour and shadow passes in
-`render/passes.py` ([passes.md](passes.md)), the worker launch in
-`render/workers.py` (no rendering yet), `motion/sample.py` (sample times) and the built-in
+`render/passes.py` ([passes.md](passes.md)), the background workers in
+`render/workers.py` ([workers.md](workers.md)), `motion/sample.py` (sample times) and the built-in
 poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
 `operators.py`) and clip import with the world-space retarget (`motion/retarget.py`;
 [motion.md](motion.md)), and the sidebar tab "Factorio" with outfit Save/Load and Preview
@@ -96,7 +96,8 @@ render/
   look.py              outfits per tier: save/apply (done, outfits.md); "clean toon" materials (M2)
   passes.py            pose one frame, colour + shadow pass, engine objects (Cycles; EEVEE
                        later) (done, passes.md)
-  workers.py           background Blender processes, job files, resume, progress file
+  workers.py           background Blender processes: units and subsets, lock, stamps,
+                       resume, progress file (done, workers.md, decision 0023)
 output/
   sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,
                        sheet size checker (sheets.md, decision 0011)
@@ -127,4 +128,5 @@ The UI saves the working copy, then starts N background Blenders
 command and why each flag is there are in [blender-platform.md](blender-platform.md#background-workers)). Each worker
 renders its share of (tier, animation, direction) units and writes frames to a temp folder
 under the output folder; the parent polls, writes a progress file, then packs sheets.
-Liveness is tracked with `Popen.poll()` (no ctypes). See [blender-platform.md](blender-platform.md).
+Liveness is tracked with `Popen.poll()` (no ctypes), and by heartbeat files for a render an
+earlier Blender session started. See [workers.md](workers.md).

@@ -21,6 +21,7 @@ Product intent lives in `design/` (owner-owned).
 | [motion.md](motion.md) | Built-in poses, clip import and retarget, writing actions (slotted, no `action.fcurves`), the action per animation (`motion/poses.py`, `actions.py`, `retarget.py`, `props.py`) |
 | [outfits.md](outfits.md) | Outfits per tier: what a saved look holds, the JSON on the scene, applying it (`render/look.py`) |
 | [passes.md](passes.md) | Rendering a frame: posing for a direction, colour and shadow passes, engines (`render/passes.py`) |
+| [workers.md](workers.md) | Background render: units and subsets, lock and liveness, stamps, resume, progress JSON (`render/workers.py`) |
 | [sheets.md](sheets.md) | Packing frames into sheets, shadow cleaning, stand-ins for unrendered tiers, the sheet checker (`output/sheets.py`) |
 | [mod.md](mod.md) | The mod folder: info.json, settings/data/animations Lua, locale, icon; byte-stable Lua and its snapshot (`output/mod.py`) |
 | [ui.md](ui.md) | The N-panel tab "Factorio": layout, outfit Save/Load, Preview Pose and its timeline range (`ui/`) |

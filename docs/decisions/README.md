@@ -35,3 +35,4 @@ Consequences: what this makes easy / hard
 | [0020](0020-generated-lua-text.md) | Generated Lua: explicit tables from our own serializer, pinned by a snapshot |
 | [0021](0021-panel-preview-timeline.md) | Panel: one sidebar tab over the existing operators; preview owns the timeline and the facing |
 | [0022](0022-clip-source-mapped-like-avatar.md) | Clip source rig mapped like an avatar: names in any scheme, then skeleton shape |
+| [0023](0023-render-workers.md) | Render workers: per-folder lock with heartbeats, per-direction stamps keyed on the saved file and its external files |
