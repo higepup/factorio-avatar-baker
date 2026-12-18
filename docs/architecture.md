@@ -1,7 +1,7 @@
 # Architecture (planned)
 
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
-`contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), `output/sheets.py` ([sheets.md](sheets.md)), the working copy
+`contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), `output/sheets.py` ([sheets.md](sheets.md)), the mod writer `output/mod.py` ([mod.md](mod.md)), the working copy
 (`rig/working_copy.py`, `rig/operators.py`), the armature pick and stored bone map with the
 known Mixamo/CATS/prototype names (`rig/bone_map.py`, `rig/props.py`), name detection by
 normalised naming schemes, the VRM add-on's map first and the topology fallback (`rig/detect.py`,
@@ -100,7 +100,8 @@ output/
   sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,
                        sheet size checker (sheets.md, decision 0011)
   png.py               minimal PNG read/write (zlib + numpy), no Pillow
-  mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale, zip
+  mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale,
+                       placeholder icon (done, mod.md); zip and install planned
 ui/
   panel.py, operators.py, props.py
 tests/                 pytest without Blender (conftest loads the root as the package)

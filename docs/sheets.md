@@ -8,7 +8,8 @@ this module decides nothing about them.
 
 `sheet_paths(tier, animation, layer)` → `<tier>/<animation>-<layer>.png`, or for a split
 layer `<tier>/<animation>-<layer>-1.png`, `-2.png`, ... in `filenames` order. Relative to
-the mod's sheet folder; the Lua writer (M1-17) uses the same function.
+the mod's sheet folder (`mod.sheet_dir(mod_dir)`, i.e. `graphics/`); the Lua writer
+(`output/mod.py`, [mod.md](mod.md)) uses the same function.
 
 ## API
 
