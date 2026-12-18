@@ -1,6 +1,6 @@
 # Animation contract
 
-`contract/animations.py` and `contract/camera.py`: what gets rendered and what the Lua says.
+`contract/animations.py`, `contract/camera.py` and `contract/layout.py`: what gets rendered and what the Lua says.
 Pure data, no bpy. Only `animations.py` reaches the Lua (frames, directions, speed, crop
 box sizes and shifts); changing it changes the mod version ([decision 0003](decisions/0003-fixed-lua-contract.md)).
 `camera.py` doesn't reach the Lua, but must stay fixed between renders. Why these values:
@@ -49,3 +49,21 @@ standing avatar of `AVATAR_HEIGHT` and its shadow fit every box.
 `<tier>/<animation>/<layer>/dDD_fFF.png` (0-based, two digits), relative to the render's
 frame folder. Render writes it, output reads it; nothing else builds frame names.
 `iter_frames(tier=None)` lists every frame to render in a stable order (11 116 for all four tiers).
+
+## Sheet layout
+
+`contract/layout.py` places frames in sheets; output packs by it and writes the Lua fields
+from it. `layer_layout(tier, animation, layer)` sizes frames by the layer's crop box;
+`sheet_layout(width, height, frames, directions)` is the general form. Both return a
+`SheetLayout`: `line_length` (columns), `lines_per_file` (rows per file), `file_count`,
+`split` (→ `filenames` + `lines_per_file` instead of `filename`), `file_directions(i)`,
+`file_size(i)` and `position(direction, frame) → (file, x, y)`.
+
+- No sheet side over `MAX_SHEET_PX = 8192`.
+- One direction per line (`line_length = frames`); if that line is too wide, it wraps with
+  `line_length` the largest divisor of `frames` that fits, so each direction starts a line.
+- A direction never spans two files. Several files: the fewest that fit, directions spread
+  evenly, only the last file may be shorter.
+- With the current crop boxes every layer fits one file (largest: mech running_with_gun
+  main, 3520 × 7680). Larger boxes split automatically; tests cover a 40-direction split
+  and a vanilla-mech-shaped wrap (11 per line, 5 files, `lines_per_file` 16).
