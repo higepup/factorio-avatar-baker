@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Smoke tests that run without Blender."""
 
+import ast
 import importlib
 import sys
 import tomllib
@@ -20,10 +21,15 @@ def test_package_imports_without_bpy(name):
     assert "bpy" not in sys.modules
 
 
-def test_register_unregister_without_classes():
+def test_registered_modules_define_register_and_unregister():
+    # The modules need bpy, so they are only parsed here; tests/blender/ registers them.
     package = importlib.import_module(PACKAGE)
-    package.register()
-    package.unregister()
+    for name in package._MODULES:
+        source = (ROOT / (name.replace(".", "/") + ".py")).read_text(encoding="utf-8")
+        functions = {
+            node.name for node in ast.parse(source).body if isinstance(node, ast.FunctionDef)
+        }
+        assert {"register", "unregister"} <= functions, name
 
 
 def test_manifest():
