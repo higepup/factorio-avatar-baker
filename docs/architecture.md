@@ -1,7 +1,7 @@
 # Architecture (planned)
 
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
-`contract/humanoid.py`, `output/png.py` ([png.md](png.md)), the working copy
+`contract/` (`animations.py`, `camera.py`, `humanoid.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), the working copy
 (`rig/working_copy.py`, `rig/operators.py`) and the worker launch in `render/workers.py` (no
 rendering yet); the other modules listed below are planned. This is the target layout,
 derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
@@ -45,7 +45,9 @@ blender_manifest.toml
 __init__.py            register/unregister only; imports the modules in _MODULES lazily
                        (they need bpy), so plain pytest can import the package
 contract/              pure data: animations, tiers, crop boxes, humanoid bones, constants
-  animations.py        frames, directions, speed, prop, loop/once per Factorio animation
+  animations.py        tiers; frames, directions, speed, prop, loop/once, crop boxes per animation;
+                       the one frame-file path function (see docs/contract.md)
+  camera.py            sprite scale, camera, sun, projection
   humanoid.py          VRM 1.0 humanoid bone set: required/optional, parents, L/R pairs
   layout.py            sheet layout maths (files, lines_per_file, ≤ 8192 px)
 rig/

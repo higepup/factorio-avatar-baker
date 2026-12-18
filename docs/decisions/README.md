@@ -20,3 +20,4 @@ Consequences: what this makes easy / hard
 | [0005](0005-licence-gpl.md) | GPL-3.0-or-later code, CC0 assets only |
 | [0006](0006-world-space-retarget.md) | Own world-space retargeting |
 | [0007](0007-working-copy-marker.md) | Working copy: save-as next to the original, marker in the file |
+| [0008](0008-sprite-camera-and-crop-boxes.md) | Fixed sprite camera, own crop boxes, main + shadow layers only |
