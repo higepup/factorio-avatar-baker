@@ -9,7 +9,7 @@ armor, full suit with power armor, and set this up again later without starting 
 
 ## How it should work (from the user's side)
 
-1. The panel lists the tiers: No armor, Heavy/Modular, Power, Mech (only if Space Age).
+1. The panel lists the tiers: No armor, Heavy/Modular, Power, Mech. All four always show, whether or not Space Age is installed.
 2. The user shows/hides clothing objects (eye icon) and sets shape keys (e.g. "top off"),
    then presses **Save** on a tier. **Load** puts that look back.
 3. A tier with nothing saved uses the No armor look.
@@ -25,3 +25,5 @@ armor, full suit with power armor, and set this up again later without starting 
 
 - M1 ships the vanilla 4 tiers (No armor, Heavy/Modular, Power, Mech). Configurable tiers
   (e.g. a separate look for modular armor) move to M2.
+- The panel always shows all four tiers, including Mech, whether or not Space Age is installed.
+  The generated mod adds the mech tier to its Lua only when Space Age is present.
