@@ -1,0 +1,28 @@
+factorio-avatar-baker
+Copyright the factorio-avatar-baker developers. Licensed under GPL-3.0-or-later (LICENSE).
+
+Bone-name tables (rig/bone_map.py, rig/detect.py)
+=================================================
+
+The naming-scheme tables list bone names that other tools and rigs use. No code or data
+file was copied from the projects below; their names were used as references, and the
+tables were written for this project. Credit where the names come from:
+
+- CATS Blender Plugin, https://github.com/absolute-quantum/cats-blender-plugin
+  Copyright (c) 2017 GiveMeAllYourCats. MIT License.
+  The CATS / VRChat standard names (Hips, Left arm, Left elbow, Thumb0_L, IndexFinger1_L,
+  Eye_L...) and its list of MMD helper bones to ignore (tools/armature_bones.py).
+
+- mmd_tools (the copy bundled with the CATS plugin), https://github.com/UuuNyaa/blender_mmd_tools
+  Copyright sugiany and contributors. GNU GPL version 3.
+  Japanese MMD bone words and their meaning (translations.py): 下半身, 上半身, 首, 頭, 肩,
+  腕, ひじ, 手首, 足, ひざ, 足首, 親指, 人指/人差指, 中指, 薬指, 小指, 目, 捩 (twist).
+
+- Rigify (bundled with Blender), https://projects.blender.org/extensions/rigify
+  GPL-2.0-or-later. Deform bone names of the human metarig (DEF-spine.001, DEF-upper_arm.L,
+  DEF-f_index.01.L...).
+
+Bone-naming conventions of these rigs are listed as names only (no files from them are
+included); the names and trademarks belong to their owners: Adobe Mixamo, Autodesk 3ds Max
+Biped, Valve's ValveBiped (Source engine), Epic Games' Unreal Engine mannequin, Daz 3D
+Genesis, pixiv VRoid Studio, and the MMD semi-standard bones (足D, 足先EX, 親指０, 上半身2).

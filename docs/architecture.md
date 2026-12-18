@@ -3,7 +3,8 @@
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 `contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), `output/sheets.py` ([sheets.md](sheets.md)), the working copy
 (`rig/working_copy.py`, `rig/operators.py`), the armature pick and stored bone map with the
-known Mixamo/CATS/prototype names (`rig/bone_map.py`, `rig/props.py`; [bone-mapping.md](bone-mapping.md)),
+known Mixamo/CATS/prototype names (`rig/bone_map.py`, `rig/props.py`), name detection by
+normalised naming schemes (`rig/detect.py`; [bone-mapping.md](bone-mapping.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scene in
 `render/scene.py` ([render-scene.md](render-scene.md)), the worker launch in
 `render/workers.py` (no rendering yet), `motion/sample.py` (sample times) and the built-in
@@ -63,8 +64,9 @@ rig/
   props.py             registered properties: bone map on Armature data, armature on Scene
   bone_map.py          armature pick, known name tables (Mixamo, CATS, prototype), stored-map read/write
                        by attribute, missing_required() (decision 0010)
-  detect.py            more name tables (VRM add-on data, MMD, Rigify, Biped,
-                       Unreal, Daz) + topology fallback → {humanoid bone: armature bone}
+  detect.py            name normalisation + naming-scheme tables (Mixamo, CATS, prototype/
+                       Unity, VRM names, VRoid, MMD, Rigify, Biped/Valve, Unreal, Daz), detect_map();
+                       planned here too: VRM add-on data first, topology fallback
   textures.py          find base-colour textures by name in a folder
 motion/
   poses.py             built-in procedural poses in humanoid terms (not bone names), no bpy
