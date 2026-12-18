@@ -2,8 +2,9 @@
 
 The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 `contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), the working copy
-(`rig/working_copy.py`, `rig/operators.py`) and the worker launch in `render/workers.py` (no
-rendering yet) and `motion/sample.py` (sample times); the other modules listed below are planned. This is the target layout,
+(`rig/working_copy.py`, `rig/operators.py`), outfits per tier in `render/look.py`
+([outfits.md](outfits.md)), the worker launch in `render/workers.py` (no rendering yet)
+and `motion/sample.py` (sample times); the other modules listed below are planned. This is the target layout,
 derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
 
 ## Pipeline
@@ -64,7 +65,7 @@ motion/
                        loops leave out the end frame, once-only ends on it (contract.md)
 render/
   scene.py             Factorio scene, camera, sun, shadow plane, props on the hand
-  look.py              outfit save/apply; "clean toon" material normalisation
+  look.py              outfits per tier: save/apply (done, outfits.md); "clean toon" materials (M2)
   passes.py            colour pass, shadow pass, engine shims (EEVEE/Cycles)
   workers.py           background Blender processes, job files, resume, progress file
 output/
