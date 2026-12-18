@@ -54,7 +54,7 @@ The local agent config (subagents, setup hook) is not in the repo, so a cloud se
 
 ## Code layout
 
-Not decided yet. The planned layout is in [docs/architecture.md](docs/architecture.md).
+The repo root is the extension package. Layout: [docs/architecture.md](docs/architecture.md).
 
 ## Checks before finishing
 
