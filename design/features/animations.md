@@ -33,8 +33,10 @@ mech armor take-off, hover and landing. Use nice clips without animating by hand
   gun; 26 for mining.
 - Running with a gun on the ground tiers uses vanilla's 18 directions + flipped shadow; the
   mech tier keeps 40.
-
-## Open questions
-
-- Which bundled clips: Quaternius Universal Animation Library (CC0) has idle/run; mining needs
-  an authored clip.
+- Bundled clips come from Quaternius's Universal Animation Library (CC0, credited with a link
+  to the pack): `Jog_Fwd_Loop` for running, a one-handed pistol hold for the gun animations,
+  `Jump_Start`/`Jump_Land` for mech take-off/landing and a short slice of the jump idle loop
+  for hover. Only the chosen clips ship, as actions in one small .blend.
+- Running with a gun is a layered blend: legs from the run clip, spine and arms from the
+  pistol pose. The same gun arms go on mech take-off, landing and hover.
+- Mining is a procedural clip generated in code; no mining clip is bundled or bought.
