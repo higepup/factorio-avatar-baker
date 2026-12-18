@@ -27,7 +27,8 @@ https://lua-api.factorio.com/latest/types/CharacterArmorAnimation.html
 - `running_with_gun`: 18 or 40 directions. `flipped_shadow_running_with_gun`: nil or exactly 18.
 - Layers: main, optional `_mask` (`apply_runtime_tint`), shadow (`draw_as_shadow = true`). All `scale = 0.5`.
 - Directions start at north, clockwise. Sheets: columns = frames, rows = directions.
-  Over 8192 px → `filenames` + `lines_per_file`.
+  Over 8192 px → `filenames` + `lines_per_file`; frames run `direction × frames + frame`,
+  `line_length` per line, continuing into the next file. Our layout: [contract.md](contract.md#sheet-layout).
 
 ### Vanilla values
 

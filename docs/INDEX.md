@@ -10,7 +10,7 @@ Product intent lives in `design/` (owner-owned).
 | [dev.md](dev.md) | Building, running, testing, toolchain setup |
 | [architecture.md](architecture.md) | Before any code change: planned modules, the contract, which areas block which |
 | [roadmap.md](roadmap.md) | Picking the next work; milestones and issue drafts |
-| [contract.md](contract.md) | Tiers, animation table, crop boxes, camera/sun, frame-file names (`contract/animations.py`, `camera.py`) |
+| [contract.md](contract.md) | Tiers, animation table, crop boxes, camera/sun, frame-file names, sheet layout (`contract/animations.py`, `camera.py`, `layout.py`) |
 | [factorio.md](factorio.md) | Writing Lua, info.json, locale, sheet layout; skins-factored API; vanilla frame counts |
 | [blender-platform.md](blender-platform.md) | Manifest, review rules, background workers, API differences 4.5–5.1, EEVEE vs Cycles |
 | [bone-mapping.md](bone-mapping.md) | Bone detection, naming schemes, retargeting maths |
