@@ -1,0 +1,36 @@
+schema_version = "1.0.0"
+
+id = "factorio_avatar_baker"
+version = "0.1.0"
+name = "factorio-avatar-baker"
+tagline = "Turn a humanoid avatar into a Factorio character skin mod"
+maintainer = "factorio-avatar-baker developers"
+type = "add-on"
+
+tags = ["Render", "Animation"]
+
+blender_version_min = "4.5.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Write Factorio mod folders and sprite sheets"
+
+[build]
+# Setting this replaces Blender's default excludes, so they are repeated here.
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.*",
+  "/*.zip",
+  "/build/",
+  "/dist/",
+  "/local/",
+  "/render_tmp/",
+  "/design/",
+  "/docs/",
+  "/scripts/",
+  "/tests/",
+  "/pyproject.toml",
+  "/AGENTS.md",
+  "/CLAUDE.md",
+]

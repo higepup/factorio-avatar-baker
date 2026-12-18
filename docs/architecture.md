@@ -1,6 +1,7 @@
 # Architecture (planned)
 
-Nothing is implemented yet. This is the target layout, derived from a working single-file
+The skeleton exists (manifest, `__init__.py`, empty subpackages, smoke tests); modules
+listed below are planned. This is the target layout, derived from a working single-file
 prototype ([prototype-lessons.md](prototype-lessons.md)).
 
 ## Pipeline
@@ -63,7 +64,8 @@ output/
   mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale, zip
 ui/
   panel.py, operators.py, props.py
-tests/                 pytest for contract/ and output/ (no Blender); headless Blender tests later
+tests/                 pytest without Blender (conftest loads the root as the package); headless Blender tests later
+pyproject.toml         ruff + pytest config only
 ```
 
 ## The contract
