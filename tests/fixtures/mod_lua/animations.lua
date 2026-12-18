@@ -3,6 +3,25 @@
 
 local armor_animations = {}
 
+-- Copies every field with "smoke" in its name (smoke_in_air, smoke_cycles_per_tick, ...)
+-- from vanilla's animation entry for the tier's armor. skins-factored doesn't fill them in.
+local function copy_vanilla_smoke(tier)
+  local character = data.raw.character and data.raw.character.character
+  for _, vanilla in pairs(character and character.animations or {}) do
+    for _, armor in pairs(vanilla.armors or {}) do
+      if armor == tier.armors[1] then
+        for key, value in pairs(vanilla) do
+          if type(key) == "string" and key:find("smoke", 1, true) then
+            tier[key] = table.deepcopy(value)
+          end
+        end
+        return tier
+      end
+    end
+  end
+  return tier
+end
+
 -- none: No armor
 table.insert(armor_animations, {
   idle = {
@@ -475,7 +494,7 @@ table.insert(armor_animations, {
 
 -- mech: Mech
 if mods["space-age"] then
-  table.insert(armor_animations, {
+  table.insert(armor_animations, copy_vanilla_smoke({
     armors = {"mech-armor"},
     idle_with_gun = {
       layers = {
@@ -640,7 +659,7 @@ if mods["space-age"] then
       },
     },
     mining_with_tool_particles_animation_positions = {10, 25},
-  })
+  }))
 end
 
 return armor_animations

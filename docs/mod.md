@@ -22,7 +22,7 @@ In M1 these are passed in directly; deriving them from one character name is the
 | `info.json` | name, version, title, author, description, `factorio_version` `2.1`, dependencies `base`, `skins-factored >= 1.4.0`, `? space-age` |
 | `settings.lua` | schema check, `skins_factored.register_skin_id(id)` |
 | `data.lua` | schema check, `skins_factored.create_skin(id, {icon, armor_animations = require("animations")})` |
-| `animations.lua` | list of CharacterArmorAnimation, lowest tier first; the mech tier inside `if mods["space-age"]` |
+| `animations.lua` | list of CharacterArmorAnimation, lowest tier first; the mech tier inside `if mods["space-age"]`, with [vanilla smoke](#vanilla-smoke) |
 | `locale/en/locale.cfg` | the keys below |
 | `graphics/icon.png` | 64 × 64 grey placeholder, written only if missing (a rendered icon is kept) |
 | `graphics/<tier>/<animation>-<layer>[-n].png` | sheets, by `sheets.build_sheets(frames, sheet_dir(mod_dir))` |
@@ -37,6 +37,18 @@ Locale (`[section] key`): `[entity-name]` and `[entity-description]` for `charac
 `character-<id>-corpse`; `[string-mod-setting]` and `[string-mod-setting-description]` for
 `skins-factored-selected-skin-<id>`. Values are one line; line breaks become `\n`.
 
+## Vanilla smoke
+
+skins-factored uses our list as given ([factorio.md](factorio.md#skins-factored)), so the mech
+tier copies vanilla's smoke itself. `animations.lua` defines `copy_vanilla_smoke(tier)` and
+wraps the mech table in it: at data stage it finds the entry in
+`data.raw.character.character.animations` whose `armors` holds the tier's first armor
+(`mech-armor`) and copies every string key containing `smoke` (`smoke_in_air`,
+`smoke_cycles_per_tick`, `extra_smoke_cycles_per_tile`, ...) with `table.deepcopy`. Nothing is
+hard-coded, so the values follow the game version; no matching entry means no smoke, not an
+error. The tiers that do this are `_VANILLA_SMOKE_TIERS` in `output/mod.py`. The Lua text
+stays fixed: the values are read in Factorio, not written by us.
+
 ## Byte-stable Lua
 
 [Decision 0020](decisions/0020-generated-lua-text.md). The Lua depends only on the contract
@@ -49,7 +61,5 @@ deliberate contract change (which bumps the mod version, decision 0003) refresh 
 ## Not done here
 
 Zip export, install to Factorio, version bump on contract change, deriving names (M1-19 / later).
-The mech tier has no smoke settings (`smoke_in_air` and the like, which vanilla's mech tier has);
-skins-factored doesn't copy them from vanilla.
-`tests/test_mod.py` runs the Lua against a stub skins-factored when `lupa` is installed;
-loading the mod in Factorio is `needs-local`.
+`tests/test_mod.py` runs the Lua against a stub skins-factored and a stand-in `data.raw` when
+`lupa` is installed; loading the mod in Factorio is `needs-local`.
