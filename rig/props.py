@@ -10,9 +10,7 @@
 import bpy
 
 from ..contract import humanoid
-from .bone_map import PROPERTY
-
-SCENE_ARMATURE = "factorio_avatar_baker_armature"
+from .bone_map import PROPERTY, SCENE_ARMATURE
 
 
 def _bone_map_class():

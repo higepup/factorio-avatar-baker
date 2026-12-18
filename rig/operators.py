@@ -3,8 +3,7 @@
 
 import bpy
 
-from .bone_map import apply_known_map, missing_required, pick_armature
-from .props import SCENE_ARMATURE
+from .bone_map import SCENE_ARMATURE, apply_known_map, missing_required, pick_armature
 from .working_copy import WorkingCopyError, make_working_copy
 
 

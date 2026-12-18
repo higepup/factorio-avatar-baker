@@ -19,6 +19,9 @@ from ..contract import humanoid
 PROPERTY = "factorio_avatar_baker_bone_map"
 """Attribute of ``bpy.types.Armature`` holding the stored map (``rig/props.py``)."""
 
+SCENE_ARMATURE = "factorio_avatar_baker_armature"
+"""Attribute of ``bpy.types.Scene``: the armature object the tool works on (``rig/props.py``)."""
+
 
 def _sided(center: dict, left: dict, right: dict) -> MappingProxyType:
     table = dict(center)

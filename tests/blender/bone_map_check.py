@@ -59,7 +59,7 @@ def main():
     package = load_package()
     from factorio_avatar_baker.contract import humanoid
     from factorio_avatar_baker.rig import bone_map as bm
-    from factorio_avatar_baker.rig.props import SCENE_ARMATURE
+    from factorio_avatar_baker.rig.bone_map import SCENE_ARMATURE
 
     package.register()
     folder = Path(os.environ.get("FAB_TEST_DIR") or tempfile.mkdtemp(prefix="fab_bones_"))

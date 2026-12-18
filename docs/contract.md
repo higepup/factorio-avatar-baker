@@ -42,6 +42,7 @@ standing avatar of `AVATAR_HEIGHT` and its shadow fit every box.
   `1/sin(elevation)` so ground tiles are square and heights are 64 px/m. `camera.project()`
   is the reference projection. *Unverified* against vanilla; doesn't affect the Lua.
 - Sun from the west at 35° elevation: shadows fall east, as in vanilla (shadow layers shifted ~1 tile right).
+- `render/scene.py` builds this camera and sun and frames crop boxes ([render-scene.md](render-scene.md)).
 
 ## Frame files
 

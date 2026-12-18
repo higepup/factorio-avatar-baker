@@ -24,3 +24,4 @@ Consequences: what this makes easy / hard
 | [0009](0009-outfits-json-on-scene.md) | Outfits: one JSON string on the scene, visible-list semantics |
 | [0010](0010-bone-map-storage.md) | Bone map: one registered string per humanoid bone on the armature data |
 | [0011](0011-unrendered-tier-sheets.md) | Unrendered tiers: copied or transparent sheets, never different Lua |
+| [0012](0012-render-scene-objects.md) | Render scene: role-marked own objects, stretch by pixel aspect, props solved at rest |

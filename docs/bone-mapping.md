@@ -41,7 +41,7 @@ present ancestor (`effective_parent`), e.g. head under spine with no neck/chest.
   ("" = unmapped), on the armature **data**. Read and write only through `read_map` /
   `write_map` (attribute access). `missing_required(armature)` lists required bones that are
   unmapped or mapped to a bone the armature no longer has; the stored name is kept.
-- `Scene.factorio_avatar_baker_armature`: the armature the tool works on.
+- `Scene.factorio_avatar_baker_armature` (name in `bone_map.SCENE_ARMATURE`): the armature the tool works on.
   Operator `factorio_avatar_baker.map_bones` picks it when unset (or no longer in the scene),
   applies the known map (replacing the stored one) and reports missing required bones.
 

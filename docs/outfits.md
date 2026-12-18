@@ -8,7 +8,8 @@
 - **Outfit objects:** the scene's objects of a renderable type (mesh, curve(s), surface,
   meta, text, point cloud, volume, grease pencil) without the custom property `fab_own`.
   Cameras, lights, armatures, empties and lattices are never touched. Objects the extension
-  adds itself (render scene, shadow plane, props on the hand) must set `obj["fab_own"]`.
+  adds itself (render scene, shadow plane, props on the hand) must set `obj["fab_own"]`
+  (`render/scene.py` sets it to the object's role, [render-scene.md](render-scene.md)).
 - **Visible** = `obj.visible_get()`: what the user sees (eye icon, monitor icon, hidden or
   excluded collections).
 - **Shape keys:** every key block value of every outfit object, the reference key included.

@@ -16,6 +16,7 @@ Product intent lives in `design/` (owner-owned).
 | [bone-mapping.md](bone-mapping.md) | Bone detection, naming schemes, retargeting maths |
 | [avatar-sources.md](avatar-sources.md) | Importing avatars, materials/look, clip licences |
 | [cc0-clips.md](cc0-clips.md) | Choosing or bundling default clips; which CC0 clip covers which Factorio animation |
+| [render-scene.md](render-scene.md) | Camera, sun, shadow catcher, props on the hand; framing a crop box (`render/scene.py`) |
 | [outfits.md](outfits.md) | Outfits per tier: what a saved look holds, the JSON on the scene, applying it (`render/look.py`) |
 | [sheets.md](sheets.md) | Packing frames into sheets, shadow cleaning, stand-ins for unrendered tiers, the sheet checker (`output/sheets.py`) |
 | [png.md](png.md) | Reading or writing PNGs (frames, sheets): API, supported formats, speed |
