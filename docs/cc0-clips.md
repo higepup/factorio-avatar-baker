@@ -19,10 +19,14 @@ Bundling rules are in [avatar-sources.md](avatar-sources.md#animation-clip-licen
 - The page says CC0 for the whole kit, paid tiers included. CC0 lets us bundle a paid-tier clip,
   but that hands out something the author sells, so no paid clip is bundled.
 - Skeleton: the viewer retargets everything onto Godot's humanoid profile (`Hips`, `Spine`, `Chest`,
-  `UpperChest`, `LeftUpperArm`, ...), which is our VRM target set one to one. The original rig's names
-  look Unreal-style (the unmapped bones are called `index_04_leaf_r` and similar), so the FBX should hit the
-  Unreal row of [bone-mapping.md](bone-mapping.md#detection-order). *Unverified until the FBX is opened.*
-  Skip `*_leaf_*` bones and treat `root` as the armature root.
+  `UpperChest`, `LeftUpperArm`, ...), which is our VRM target set one to one. The original rig is
+  Unreal-style; a public project built on the pack lists its bones as `root`, `pelvis`, `spine_01`-`03`,
+  `neck_01`, `Head`, `clavicle`/`upperarm`/`lowerarm`/`hand_l`, `thigh`/`calf`/`foot`/`ball_l`,
+  `thumb`/`index`/`middle`/`ring`/`pinky_01`-`03_l` with `*_04_leaf_l` tips and `ball_leaf_l`
+  (https://github.com/OuroborosCollective/Echoes_of_Aurion/blob/HEAD/shared/sharedHumanoidRigContract.ts).
+  Those names map fully with the `unreal` scheme (52 bones; `root` and leaf bones unmapped), and a synthetic
+  rig with them retargets in `tests/blender/retarget_sources_check.py`. *Unverified against the pack's own
+  FBX until one is opened.*
 
 Other Quaternius packs with animated humans, all marked CC0 on their pages (Ultimate Modular Men/Women,
 24 clips each; Toon Shooter Game Kit, 17 clips; Ultimate Animated Character Pack; Animated Men/Women), have
