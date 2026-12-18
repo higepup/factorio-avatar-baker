@@ -4,7 +4,7 @@
 import bpy
 
 from .bone_map import SCENE_ARMATURE, missing_required, pick_armature
-from .detect import VRM_ADDON, apply_detected_map
+from .detect import TOPOLOGY, VRM_ADDON, apply_detected_map, digitigrade_legs
 from .working_copy import WorkingCopyError, make_working_copy
 
 
@@ -31,7 +31,7 @@ class FACTORIO_AVATAR_BAKER_OT_make_factorio_copy(bpy.types.Operator):
 class FACTORIO_AVATAR_BAKER_OT_map_bones(bpy.types.Operator):
     """Pick the avatar's armature (unless one is set) and map its bones to the humanoid set:
     from the VRM add-on's humanoid data when present, else by bone names (exact, then
-    normalised naming schemes). Replaces the stored mapping"""
+    normalised naming schemes), else by skeleton shape. Replaces the stored mapping"""
 
     bl_idname = "factorio_avatar_baker.map_bones"
     bl_label = "Map Bones"
@@ -50,13 +50,23 @@ class FACTORIO_AVATAR_BAKER_OT_map_bones(bpy.types.Operator):
         missing = missing_required(armature)
         if table == VRM_ADDON:
             source = "VRM add-on map"
+        elif table == TOPOLOGY:
+            source = "skeleton shape"
         else:
             source = f"{table} names" if table else "no known names"
+        warnings = []
         if missing:
+            warnings.append(f"missing required: {', '.join(missing)}")
+        digitigrade = digitigrade_legs(armature, mapping)
+        if digitigrade:
+            warnings.append(
+                f"digitigrade legs ({', '.join(digitigrade)}): mapping still works, "
+                "results may need tweaks"
+            )
+        if warnings:
             self.report(
                 {"WARNING"},
-                f"{armature.name}: {len(mapping)} bones mapped ({source}); "
-                f"missing required: {', '.join(missing)}",
+                f"{armature.name}: {len(mapping)} bones mapped ({source}); " + "; ".join(warnings),
             )
         else:
             self.report({"INFO"}, f"{armature.name}: {len(mapping)} bones mapped ({source})")

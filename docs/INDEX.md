@@ -13,7 +13,7 @@ Product intent lives in `design/` (owner-owned).
 | [contract.md](contract.md) | Tiers, animation table, crop boxes, camera/sun, frame-file names, sheet layout (`contract/animations.py`, `camera.py`, `layout.py`) |
 | [factorio.md](factorio.md) | Writing Lua, info.json, locale, sheet layout; skins-factored API; vanilla frame counts |
 | [blender-platform.md](blender-platform.md) | Manifest, review rules, background workers, API differences 4.5–5.1, EEVEE vs Cycles |
-| [bone-mapping.md](bone-mapping.md) | Bone detection, naming schemes, VRM add-on humanoid data (0.x and 1.0), retargeting maths |
+| [bone-mapping.md](bone-mapping.md) | Bone detection, naming schemes, VRM add-on humanoid data (0.x and 1.0), topology fallback, facing, digitigrade legs, retargeting maths |
 | [avatar-sources.md](avatar-sources.md) | Importing avatars, materials/look, clip licences |
 | [cc0-clips.md](cc0-clips.md) | Choosing or bundling default clips; which CC0 clip covers which Factorio animation |
 | [render-scene.md](render-scene.md) | Camera, sun, shadow catcher, props on the hand; framing a crop box (`render/scene.py`) |

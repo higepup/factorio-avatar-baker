@@ -30,3 +30,4 @@ Consequences: what this makes easy / hard
 | [0015](0015-vrm-addon-map-first.md) | VRM add-on map first, read from its stored data (with or without the add-on) |
 | [0016](0016-render-passes.md) | Render passes: border crop on a fixed frame, catcher shadow read back, engine objects |
 | [0017](0017-clip-import.md) | Clip import: Blender's FBX importer, the clip evaluated from its curves, legs as the scale, re-import in place |
+| [0018](0018-topology-fallback.md) | Topology fallback: mirrored limb pairs, facing from the feet, last resort after names |
