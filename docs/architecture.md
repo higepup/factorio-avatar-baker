@@ -4,7 +4,8 @@ The skeleton exists (manifest, `__init__.py`, subpackages, smoke tests), plus
 `contract/` (`animations.py`, `camera.py`, `humanoid.py`, `layout.py`; [contract.md](contract.md)), `output/png.py` ([png.md](png.md)), `output/sheets.py` ([sheets.md](sheets.md)), the working copy
 (`rig/working_copy.py`, `rig/operators.py`), the armature pick and stored bone map with the
 known Mixamo/CATS/prototype names (`rig/bone_map.py`, `rig/props.py`; [bone-mapping.md](bone-mapping.md)),
-outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the worker launch in
+outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scene in
+`render/scene.py` ([render-scene.md](render-scene.md)), the worker launch in
 `render/workers.py` (no rendering yet) and `motion/sample.py` (sample times); the other
 modules listed below are planned. This is the target layout,
 derived from a working single-file prototype ([prototype-lessons.md](prototype-lessons.md)).
@@ -69,7 +70,8 @@ motion/
   sample.py            action frame range → N evenly spaced sample times (plain floats);
                        loops leave out the end frame, once-only ends on it (contract.md)
 render/
-  scene.py             Factorio scene, camera, sun, shadow plane, props on the hand
+  scene.py             camera, sun, shadow catcher, props on the hand; crop-box framing
+                       (done, render-scene.md)
   look.py              outfits per tier: save/apply (done, outfits.md); "clean toon" materials (M2)
   passes.py            colour pass, shadow pass, engine shims (EEVEE/Cycles)
   workers.py           background Blender processes, job files, resume, progress file
