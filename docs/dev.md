@@ -62,6 +62,21 @@ blender -b <working copy.blend> --python scripts/bench_engines.py -- --units non
 
 EEVEE on Linux needs `libEGL.so.1` (see [blender-platform.md](blender-platform.md#eevee-vs-cycles)).
 
+## Bundled clips
+
+The extension ships `motion/bundled/ual_clips.blend` ([motion.md](motion.md#bundled-clips-bundlepy-bundledpy)),
+made from Quaternius's Universal Animation Library, free Standard tier (CC0; download from
+https://quaternius.com/packs/universalanimationlibrary.html, which links to itch.io):
+
+```
+blender -b --factory-startup --python scripts/build_bundled_clips.py -- <unzipped pack folder>
+```
+
+It imports every FBX / glTF file under the folder, takes the seven clips by name, refuses
+with the names it found when one is missing, and prints the file size (expected well under
+1 MB). Commit the .blend; `.gitignore` doesn't exclude it and the manifest ships it.
+Cloud sessions can't reach itch.io, so this is a local step.
+
 ## Build and install
 
 - Build from the repo root: `blender --command extension build` (writes

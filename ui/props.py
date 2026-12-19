@@ -4,13 +4,16 @@
 - ``Scene.factorio_avatar_baker_preview``: what Preview Pose shows (tier, animation,
   facing, frame). Read by attribute; ``scene["..."]`` doesn't see it on 5.0+.
 - ``Scene.factorio_avatar_baker_output``: the mod (character name, mod name, skin id,
-  title), its output folder, the render engine, the number of render workers, the quality
-  preset and the resolution.
+  title), its output folder, the material look and outline, the render engine, the number
+  of render workers, the quality preset and the resolution. The look and outline are views
+  of the scene's own custom properties (``render/toon.py``), which the render workers read:
+  setting them applies the look to the materials at once.
 """
 
 import bpy
 
 from ..contract.animations import TIERS
+from ..render import toon
 from ..render.passes import DEFAULT_ENGINE, engine_choices
 from .preview import DEFAULT_FACING, FACINGS, all_preview_animations, preview_animations
 
@@ -33,6 +36,33 @@ RESOLUTION_ITEMS = [
     ("2", "2×", "Twice the pixels each way (128 px per tile): about 3× the render time; "
      "changes the mod's Lua, so its version goes up"),
 ]
+
+
+#: Material looks (``render.toon.LOOKS``), numbered for the enum's get/set.
+LOOK_ITEMS = [
+    (toon.ORIGINAL, toon.LOOKS[toon.ORIGINAL], "The avatar's own materials, as they render "
+     "in Blender (default)", 0),
+    (toon.CLEAN_TOON, toon.LOOKS[toon.CLEAN_TOON], "Base colour with three flat light bands, "
+     "for models whose shaders don't render well; optional thin outline", 1),
+]
+_LOOK_IDS = [item[0] for item in LOOK_ITEMS]
+
+
+def _get_look(settings):
+    return _LOOK_IDS.index(toon.setting(settings.id_data)["look"])
+
+
+def _set_look(settings, value):
+    toon.set_look(settings.id_data, _LOOK_IDS[value])
+
+
+def _get_outline(settings):
+    return bool(settings.id_data.get(toon.OUTLINE_KEY, False))
+
+
+def _set_outline(settings, value):
+    scene = settings.id_data
+    toon.set_look(scene, toon.setting(scene)["look"], outline=value)
 
 
 def resolution_of(settings) -> int:
@@ -116,6 +146,20 @@ class FACTORIO_AVATAR_BAKER_PG_output(bpy.types.PropertyGroup):
         "mod)",
         subtype="DIR_PATH",
         default=DEFAULT_OUTPUT_DIR,
+    )
+    look: bpy.props.EnumProperty(
+        name="Look",
+        description="Material look of the sprites. Switching it changes the materials at "
+        "once and renders every frame again",
+        items=LOOK_ITEMS,
+        get=_get_look,
+        set=_set_look,
+    )
+    outline: bpy.props.BoolProperty(
+        name="Outline",
+        description="A thin dark outline around the clean toon look",
+        get=_get_outline,
+        set=_set_outline,
     )
     engine: bpy.props.EnumProperty(
         name="Engine",
