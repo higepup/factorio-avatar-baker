@@ -1,8 +1,8 @@
 # Panel (N panel → Factorio)
 
-`ui/panel.py` (drawing only), `ui/operators.py`, `ui/props.py`, `ui/preview.py` and
-`ui/render.py` (pure, no bpy). Intent: `design/features/import-and-map.md`, `outfits.md`, `animations.md`. Why this
-way: [decision 0021](decisions/0021-panel-preview-timeline.md).
+`ui/panel.py` (drawing only), `ui/operators.py`, `ui/props.py`, `ui/preview.py`,
+`ui/mapping.py` and `ui/render.py` (pure, no bpy). Intent: `design/features/import-and-map.md`,
+`outfits.md`, `animations.md`. Why this way: [decision 0021](decisions/0021-panel-preview-timeline.md).
 
 ## Layout
 
@@ -11,7 +11,9 @@ way: [decision 0021](decisions/0021-panel-preview-timeline.md).
 | Panel | Shows | Operators |
 |---|---|---|
 | Factorio Avatar Baker | working copy or original | `make_factorio_copy` (rig) |
-| Avatar | armature field (`Scene.factorio_avatar_baker_armature`), missing required bones | `find_textures`, `map_bones` (rig) |
+| Avatar | add-on hints (only while the scene has no armature), armature field (`Scene.factorio_avatar_baker_armature`), missing-bones summary, digitigrade warning | `wm.url_open` (hint links), `find_textures`, `map_bones` (rig) |
+| Bones | one row per required bone: green found, red missing, a dropdown each | `set_bone(humanoid_bone)` (ui) |
+| Optional Bones (in Bones, closed) | the same rows for the optional bones (plain when unmapped) | `set_bone` |
 | Outfits | one row per contract tier, a tick when saved | `save_outfit`, `load_outfit` (ui); Load is greyed when neither the tier nor No armor is saved |
 | Animations | one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (`Scene.factorio_avatar_baker_actions`; empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
 | Preview | tier, animation, facing, frame | `preview_pose` (ui) |
@@ -19,6 +21,37 @@ way: [decision 0021](decisions/0021-panel-preview-timeline.md).
 
 All ids are under `factorio_avatar_baker.`. The panel draws the rig and motion operators;
 it never re-implements them.
+
+## Bone mapping ([decision 0025](decisions/0025-bone-fix-operator.md))
+
+`ui/mapping.py` (no bpy): `bone_rows(stored, armature bone names)` → `BoneRow(bone, label,
+stored, state, required)`; state `found` (name stored and the bone exists), `missing`
+(required: unmapped, or a stored name the armature no longer has, still shown as
+"<name> (not in armature)"), `unmapped` (optional, same rule). Labels: `leftUpperArm` →
+"Left upper arm". Icons: `COLORSET_03_VEC` (green), `COLORSET_01_VEC` (red, row `alert`),
+`BLANK1`.
+
+`set_bone(humanoid_bone, armature_bone)`: the row's button shows the stored name or "(none)";
+clicking opens `invoke_search_popup` over the armature's bones plus "(none)" (`UNMAPPED`
+identifier `__unmapped__`). `mapping.assign` builds the new map: "(none)" clears the entry; a
+bone already used by another humanoid bone moves (that entry is cleared, the report says
+"moved from ..."); stale entries elsewhere are kept. Stored with `bone_map.write_map`;
+undoable; reports what is still missing. Greyed without a picked armature. Map Bones replaces
+every fix.
+
+Avatar panel extras:
+
+- **Add-on hints**: while the scene has no armature, `mapping.importer_hints` lists the
+  importers whose operator is missing (`import_scene.vrm` → VRM Add-on,
+  `mmd_tools.import_model` → MMD Tools), each with a link to its extensions.blender.org page.
+- **Missing summary**: "N required bone(s) missing: fix them below" (red box) or "All
+  required bones mapped".
+- **Digitigrade warning**: `detect.digitigrade_legs(armature, valid_map)`, cached for the
+  last (armature data, bone count, map) so a redraw doesn't walk the skeleton again.
+
+**Render disabled**: `render.poll` is false without a picked armature or while
+`missing_required` lists a bone (`poll_message_set` names them), so every Render button is
+greyed; `execute` still checks the same.
 
 ## Operators (`ui/operators.py`)
 
@@ -125,8 +158,14 @@ on re-export, bumped on a Lua change; a partly rendered tier writes nothing).
 `tests/blender/panel_check.py` (headless: draws each panel into a recording layout,
 checks every button's operator and field exist, runs Map Bones, built-in poses, Save/Load
 and Preview, plays the timeline frame by frame), `tests/test_ui_preview.py` (no Blender).
+`tests/blender/mapping_ui_check.py` (headless: VRoid-named and MMD-named digitigrade rigs
+mapped by Map Bones, then a cleared, a moved and a renamed (stale) bone fixed through
+`set_bone`; row colours, add-on hints, the digitigrade warning, Render's poll at every step,
+fixes kept after save and reopen; passes with `bpy` 4.5 and 5.1), `tests/test_ui_mapping.py`
+(no Blender).
 
-*Unverified (`needs-local`):* drawing in a real sidebar, file dialogs of Find Textures and
-Import Clips, camera view and Space playback on 4.5 and 5.1 with a real avatar; the progress
+*Unverified (`needs-local`):* drawing in a real sidebar (row colours, the bone search
+dropdown, greyed Render with its tooltip, hint links opening the browser), a real VRM and
+PMX avatar mapped and fixed, file dialogs of Find Textures and Import Clips, camera view and Space playback on 4.5 and 5.1 with a real avatar; the progress
 bar updating and Blender staying usable during a render and while packing; a real avatar's
 mod loading and playing in Factorio 2.1 with skins-factored 1.4.0.

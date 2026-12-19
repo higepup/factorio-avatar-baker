@@ -11,8 +11,9 @@
 | MMD / PMX | [MMD Tools](https://extensions.blender.org/add-ons/mmd-tools/) (GPL-3) | Toon/sphere textures and alpha survive; Japanese bone names. |
 | Downloads / rips | built-in FBX, glTF, OBJ | glTF is best; OBJ often loses alpha; rips vary wildly. |
 
-Extensions can't declare dependencies on other extensions. Soft-depend: check whether
-`bpy.ops.import_scene.vrm` / `bpy.ops.mmd_tools.import_model` exist and tell the user what to install.
+Extensions can't declare dependencies on other extensions. Soft-depend: the Avatar panel
+checks whether `bpy.ops.import_scene.vrm` / `bpy.ops.mmd_tools.import_model` exist and, while
+nothing is imported, says what to install ([ui.md](ui.md#bone-mapping-decision-0025)).
 
 ## A consistent look at sprite size
 
