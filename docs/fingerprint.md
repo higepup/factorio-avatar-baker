@@ -26,8 +26,14 @@ are walked in place. Plain custom properties count; property groups (add-on stor
 Bulk data is read with `foreach_get`: mesh, curves and point-cloud attributes (but not the
 editor-only `.select*` / `.hide*` ones), face offsets, vertex-group weights, shape-key points,
 F-curve keys. Images: the packed bytes, else size and mtime of the file (missing counts);
-linked libraries: their file's size and mtime. Not the path, so moving the project folder
-keeps the frames.
+linked libraries: their file's size and mtime.
+
+**Paths.** A path string (a `FILE_PATH` or `DIR_PATH` property such as `Image.filepath`, and
+a linked library's path in ID keys) is hashed as `normalise_path` spells it: `\` becomes `/`,
+the blend-relative `//` stays with extra slashes and `./` after it dropped, `a//b`, `a/./b`
+and `a/x/../b` collapse, and on Windows it is lowercased. Blender on Windows saves
+`//textures/skin.png` as `//textures\skin.png`; both give the same token. Relative paths (the
+default) don't change when the project folder moves, so neither do the frames.
 
 **Tier.** Per outfit object (`look.outfit_objects`): shown or not and each shape-key value,
 as `look.apply` would leave them for the tier (its look, else No armor's). With no look
@@ -89,9 +95,13 @@ outfit (its tier only), a look's value, a picked action and one of its keys (tha
 only), the gun hold (gun animations only, before and after their actions are made; back
 to pistol gives the old tokens), the file's tail pose (the animations whose action doesn't
 key it; not a value Preview Pose's action left on a channel it keys), a re-saved texture
-file, a material value and the bone map.
+file, a material value and the bone map; the same tokens for `//skin.png`, `//./skin.png`
+and `//.\skin.png` (backslash resolved as Windows does), another for `//other.png`.
+`tests/test_fingerprint.py` (no Blender): `normalise_path` spellings, and the walk of a path
+property with `/` and `\`.
 `tests/blender/render_panel_check.py`: Render on a file with unsaved but invisible changes
 saves it and keeps every frame; a material change discards them.
 
-*Unverified (needs-local):* tokens staying equal across save and reopen with real avatars
+*Unverified (needs-local):* a texture path Blender on Windows rewrote with `\` keeping the
+frames; tokens staying equal across save and reopen with real avatars
 (VRM add-on data, many materials, linked libraries); the time it takes on them.
