@@ -25,7 +25,13 @@ re-render only what they changed.
   where possible.
 - Missing textures are reported, never "fixed" by guessing.
 
-## Open questions
+## Decided
 
-- EEVEE (likely much faster, needs a GPU) as default, Cycles as fallback? Needs a benchmark.
-- Higher resolution option (2× costs about 3× render time in the prototype).
+- **Engine:** the default is whichever of EEVEE and Cycles renders the full sprite set
+  faster on the owner's machine at equal sprite quality, measured by the EEVEE benchmark
+  (#32). The other engine stays available as an option.
+- **Resolution and quality:** 2× resolution is a user option. The default resolution
+  (1× or 2×) and the Fast/Best presets are chosen from measured render times; 2× costs
+  about 3× render time in the prototype, so 1× is the expected default. 2× changes the
+  contract scale, so switching it changes the Lua and bumps the mod version; the panel
+  says so.
