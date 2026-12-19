@@ -135,7 +135,7 @@ class Cycles(Engine):
         catcher = render_scene.own_objects(scene).get(render_scene.SHADOW_CATCHER)
         if catcher is None:
             raise PassError("no shadow catcher: run render.scene.build first")
-        casters = [obj for obj in _avatar_objects(scene) if obj.visible_camera]
+        casters = [obj for obj in avatar_objects(scene) if obj.visible_camera]
         with _keep(scene.cycles, samples=self.SHADOW_SAMPLES, use_denoising=False,
                    max_bounces=self.SHADOW_BOUNCES), _keep(catcher, hide_render=False):
             for obj in casters:
@@ -192,7 +192,7 @@ def shadow_frame(alpha: np.ndarray) -> np.ndarray:
 # --- scene ---------------------------------------------------------------------------------
 
 
-def _avatar_objects(scene):
+def avatar_objects(scene):
     """Objects that render as the avatar: everything rendered except the scene's own camera,
     sun and shadow catcher (props included)."""
     own = render_scene.own_objects(scene)

@@ -23,6 +23,7 @@ from ..rig.bone_map import SCENE_ARMATURE, missing_required, read_map, valid_map
 from ..rig.working_copy import copy_of
 from . import mapping
 from . import render as render_ui
+from .overlay import WM_OVERLAY
 from .props import SCENE_OUTPUT, SCENE_PREVIEW
 
 CATEGORY = "Factorio"
@@ -217,6 +218,41 @@ class FACTORIO_AVATAR_BAKER_PT_preview(_Panel, bpy.types.Panel):
             column.prop(settings, name)
         layout.operator(f"{OPS}.preview_pose", icon="CAMERA_DATA")
         layout.label(text="Space plays the clip in a loop", icon="PLAY")
+        row = layout.row(align=True)
+        row.prop(context.window_manager, WM_OVERLAY, text="Crop Boxes", toggle=True,
+                 icon="SELECT_SET")
+        row.operator(f"{OPS}.check_fit", icon="FULLSCREEN_EXIT")
+        column = layout.column(align=True)
+        for line in FIT_HINT:
+            column.label(text=line)
+        draw_fit(layout)
+
+
+#: Why fixing the default pose works (docs/ui.md, "Crop-box fit").
+FIT_HINT = (
+    "Sticking out? Pose tail, ears or hair in Pose mode:",
+    "no clip or built-in pose keys unmapped bones,",
+    "so their pose carries into every animation.",
+)
+
+
+def draw_fit(layout, short=False):
+    """The last fit check: a red box with one line per animation that sticks out, or a tick.
+    ``short``: one line pointing to Preview (the Render panel)."""
+    lines = render_ui.fit_lines
+    if lines is None:
+        return
+    if not lines:
+        if not short:
+            layout.label(text="Fits every crop box", icon="CHECKMARK")
+        return
+    box = layout.box()
+    box.alert = True
+    if short:
+        box.label(text=f"{len(lines)} crop-box warning(s): see Preview", icon="ERROR")
+        return
+    for line in lines:
+        box.label(text=line, icon="ERROR")
 
 
 _PHASE_ICONS = {
@@ -246,6 +282,7 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
             layout.label(text=f"Mod {spec.name} · skin {spec.skin_id}", icon="PACKAGE")
         layout.prop(settings, "output_dir")
         layout.prop(settings, "workers")
+        draw_fit(layout, short=True)  # a warning only: Render stays enabled
 
         session = render_ui.current
         if session is not None and session.busy:

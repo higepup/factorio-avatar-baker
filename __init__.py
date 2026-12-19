@@ -16,6 +16,7 @@ _MODULES = (
     "motion.operators",
     "ui.props",
     "ui.operators",
+    "ui.overlay",
     "ui.panel",
 )
 

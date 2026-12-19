@@ -15,6 +15,7 @@ the rest imports `bpy` inside functions.
 | `setup(scene, engine_id)` | Engine, material look (`toon.sync`, [toon.md](toon.md)), transparent film, 8-bit RGBA PNG, no file extension added, `Standard` view (no look, exposure 0, gamma 1, no curves), no dither, camera framed on `full_box()`. Idempotent; stays set |
 | `posed(scene, tier, animation, direction, frame)` | Context manager: look, prop, file's pose, action, time, heading (below); the armature's transform is put back on exit |
 | `render_layer(scene, layer, box, path, engine_id)` | Border = `box`, cropped to the border; renders to `<path>.tmp`, checks the size is exactly the box, then renames |
+| `avatar_objects(scene)` | What renders as the avatar: every render-visible object but the scene's own camera, sun and catcher (props included); the shadow pass and the fit check ([fit.md](fit.md)) use it |
 | `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine` | Pure helpers, tested without Blender |
 
 Needs `render.scene.build(scene)` and the scene's armature with a bone map (`PassError`

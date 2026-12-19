@@ -140,6 +140,7 @@ def main():
         "factorio_avatar_baker.save_outfit",
         "factorio_avatar_baker.load_outfit",
         "factorio_avatar_baker.preview_pose",
+        "factorio_avatar_baker.check_fit",
         "factorio_avatar_baker.render",
         "factorio_avatar_baker.write_mod",
         "factorio_avatar_baker.export_zip",

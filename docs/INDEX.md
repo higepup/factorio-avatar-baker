@@ -22,12 +22,13 @@ Product intent lives in `design/` (owner-owned).
 | [outfits.md](outfits.md) | Outfits per tier: what a saved look holds, the JSON on the scene, applying it (`render/look.py`) |
 | [toon.md](toon.md) | Material look: "Original materials" or "Clean toon", the outline, switching back (`render/toon.py`) |
 | [passes.md](passes.md) | Rendering a frame: posing for a direction, colour and shadow passes, engines (`render/passes.py`) |
+| [fit.md](fit.md) | The crop-box fit check: parts that stick out of a crop box, how it samples and projects, speed (`render/fit.py`) |
 | [workers.md](workers.md) | Background render: units and subsets, lock and liveness, stamps, resume, progress JSON (`render/workers.py`) |
 | [fingerprint.md](fingerprint.md) | The stamp's source token: what counts as a visible change, what a save or Preview Pose leaves alone (`render/fingerprint.py`) |
 | [render-copy.md](render-copy.md) | The stripped copy the workers open: what is kept, reuse key, waiting and failure (`render/render_copy.py`) |
 | [sheets.md](sheets.md) | Packing frames into sheets, shadow cleaning, stand-ins for unrendered tiers, the sheet checker (`output/sheets.py`) |
 | [mod.md](mod.md) | The mod folder: info.json, settings/data/animations Lua, locale, icon; byte-stable Lua and its snapshot; version kept or bumped; frames → mod; the deterministic zip (`output/mod.py`, `export.py`) |
-| [ui.md](ui.md) | The N-panel tab "Factorio": layout, bone list and fixes, add-on hints, outfit Save/Load, Preview Pose and its timeline range, Render / progress / mod output and Export Zip, mod names (`ui/`) |
+| [ui.md](ui.md) | The N-panel tab "Factorio": layout, bone list and fixes, add-on hints, outfit Save/Load, Preview Pose and its timeline range, Check Fit and the crop-box overlay, Render / progress / mod output and Export Zip, mod names (`ui/`) |
 | [png.md](png.md) | Reading or writing PNGs (frames, sheets): API, supported formats, speed |
 | [prototype-lessons.md](prototype-lessons.md) | Render speed numbers and mistakes the prototype already made |
 | [decisions/](decisions/README.md) | Before changing a library or approach; when making a new technical choice |
