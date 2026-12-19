@@ -16,7 +16,7 @@ the rest imports `bpy` inside functions.
 | `posed(scene, tier, animation, direction, frame)` | Context manager: look, prop, file's pose, action, time, heading (below); the armature's transform is put back on exit |
 | `render_layer(scene, layer, box, path, engine_id)` | Border = `box`, cropped to the border; renders to `<path>.tmp`, checks the size is exactly the box, then renames |
 | `avatar_objects(scene)` | What renders as the avatar: every render-visible object but the scene's own camera, sun and catcher (props included); the shadow pass and the fit check ([fit.md](fit.md)) use it |
-| `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine`, `eevee_blender_id`, `srgb_to_linear`, `ground_sun_strength` | Pure helpers, tested without Blender |
+| `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine`, `engine_choices`, `eevee_blender_id`, `srgb_to_linear`, `ground_sun_strength` | Pure helpers, tested without Blender |
 
 Needs `render.scene.build(scene)` and the scene's armature with a bone map (`PassError`
 otherwise).
@@ -74,8 +74,18 @@ overlap with IoU 0.88 (`tests/blender/eevee_check.py`). Everything changed is pu
 ## Engines
 
 `Engine` subclasses in `ENGINES` (`CYCLES`, `EEVEE`) give `setup`, a `colour` and a `shadow`
-context manager, and `shadow_alpha(rgba)`. `DEFAULT_ENGINE` is Cycles; which engine is the
-default is #38 (design). Timings: [prototype-lessons.md](prototype-lessons.md#eevee-vs-cycles-this-repo).
+context manager, `shadow_alpha(rgba)`, and a `label` and `description` for the panel.
+`DEFAULT_ENGINE` is Cycles (design/features/render.md: equal speed on the owner's machine,
+Cycles keeps the look and needs no GPU); EEVEE is an option. `engine_choices()` gives the
+panel's dropdown items `(id, label, description, number)`, numbered by place in `ENGINES`, so
+a pick saved in a .blend keeps its engine: add new engines at the end.
+
+The engine reaches the frames as `start_render(..., engine_id=)` → `job.json` `engine` →
+each worker's `passes.setup` / `render_layer` ([workers.md](workers.md)). It is in every
+unit's stamp key (`unit_key`), so switching engine renders the units again, and switching
+back does too (the stamp keeps one key per direction). It is not in the source token or the
+render copy's key: the copy is reused. The panel's setting: [ui.md](ui.md#render).
+Timings: [prototype-lessons.md](prototype-lessons.md#eevee-vs-cycles-this-repo).
 
 ## Size
 
@@ -90,6 +100,11 @@ the EEVEE umbra is fully opaque where the Cycles one is ~64 % (world fill light)
 
 Checks: `tests/blender/passes_check.py` (Cycles, renders frames), `eevee_check.py` (EEVEE,
 prints SKIPPED without libEGL on Linux; also compares with a Cycles shadow),
+`engine_check.py` (real worker children render mech idle_with_gun_in_air with each engine:
+every frame at its box size, the packed sheets of both engines the same files and sizes,
+the other engine's frames discarded; SKIPPED without libEGL; EEVEE on llvmpipe takes about
+5 min there), `tests/test_passes.py` and `tests/test_workers.py` (no Blender: dropdown
+items, engine in `job.json` and the stamp, an unknown engine refused before the lock),
 `tests/blender/pose_reset_check.py` (a tail keyed by one animation's action, not by the
 next: file's pose in either order and after save and reopen), `tests/test_passes.py` (no Blender).
 Benchmark: `scripts/bench_engines.py` ([dev.md](dev.md#benchmark)).

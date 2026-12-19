@@ -49,3 +49,4 @@ Consequences: what this makes easy / hard
 | [0034](0034-hand-edits-beat-remembered-pose.md) | A hand edit of a channel the assigned action keys counts as the file's pose; the pose is remembered on save |
 | [0035](0035-fit-check-off-the-ui-thread.md) | Fit check off the UI thread: Render's in a background Blender on the render copy, Check Fit in modal slices |
 | [0036](0036-eevee-shadow-white-ground.md) | EEVEE shadow: white diffuse ground lit by the sun alone, alpha = 1 − linear brightness |
+| [0037](0037-engine-in-stamp-key.md) | Engine option: a scene setting in the stamp key, not the source token; one worker default for both engines |

@@ -70,7 +70,8 @@ frame) changes nothing; a hand edit of it counts like any pose change
   so Preview Pose's facing changes nothing;
 - `hide_viewport` / `hide_render` of outfit objects and props, shape-key values (tier part);
 - the scene's frame, frame range, preview range, tool settings, cursor, keying sets, its
-  `factorio_avatar_baker_output`, `_preview` and `_actions` (`SCENE_SETTINGS`), the outfit
+  `factorio_avatar_baker_output` (its engine is in the stamp key instead,
+  [workers.md](workers.md#stamps-stale-frames)), `_preview` and `_actions` (`SCENE_SETTINGS`), the outfit
   store `fab_outfits`;
 - RNA bookkeeping and derived values: use counts, `session_uid`, selection (`select*`),
   world/local/basis matrices, bounds, dimensions, evaluated pose matrices, mesh element
