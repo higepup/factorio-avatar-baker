@@ -142,6 +142,7 @@ def main():
         "factorio_avatar_baker.preview_pose",
         "factorio_avatar_baker.render",
         "factorio_avatar_baker.write_mod",
+        "wm.url_open",  # VRM / PMX add-on hints: nothing imported yet
     }
     check(ops == expected, f"panel buttons {sorted(ops)}")
 
@@ -159,7 +160,9 @@ def main():
     check(run("factorio_avatar_baker.map_bones") == {"FINISHED"}, "map bones")
     check(getattr(scene, SCENE_ARMATURE) == rig, "map bones picked the rig")
     check(run("factorio_avatar_baker.make_builtin_poses") == {"FINISHED"}, "built-in poses")
-    check_draw("mapped rig")
+    ops = check_draw("mapped rig")
+    check("factorio_avatar_baker.set_bone" in ops, "no bone rows after Map Bones")
+    check("wm.url_open" not in ops, "add-on hints with an armature in the scene")
 
     # --- outfits -------------------------------------------------------------------------
     jacket.hide_set(True)
