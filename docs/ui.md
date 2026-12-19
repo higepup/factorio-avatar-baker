@@ -80,14 +80,16 @@ changed):
 
 1. refuses while a session is busy, with invalid names (below), outside the working copy
    (decision 0007), without an armature or with missing required bones;
-2. **saves when needed** (the children read the saved file): `file_changed()`
+2. **saves when needed** (the render copy is made from the saved file): `file_changed()`
    (`bpy.data.is_dirty`) or no render scene yet → `render.scene.build`, then `save_mainfile`;
 3. `fingerprint.unit_sources(scene)`: a content hash per tier and animation, not the file, so
    a save that changes nothing visible (Ctrl+S, Preview Pose, names) keeps every frame and
    only missing ones render (resume); a changed mesh, material, texture file, rig or render
    setting discards the selected units' frames, a changed outfit or action only its tier's
    or animation's ([fingerprint.md](fingerprint.md));
-4. `start_render(<copy>_frames/, select_units(tiers), workers, ...)`. On `RenderBusy` it
+4. `start_render(<copy>_frames/, select_units(tiers), workers, ..., copy=True)`: the workers
+   open a stripped render copy, never the setup file, which stripping never changes
+   ([render-copy.md](render-copy.md)). On `RenderBusy` it
    attaches to a render an earlier Blender session left running and follows it;
 5. hands the job to a `RenderSession` (`ui/render.py`) and registers the `_tick` timer
    (every 0.5 s, persistent across file loads; redraws the 3D views).
@@ -96,7 +98,8 @@ changed):
 `output.export.export_mod(frames, <output>/<mod name>, spec)` in a thread (no Blender data
 touched), so Blender stays usable; it ends DONE (message names the folder and version, and
 says loudly when the Lua changed and the version went up), STOPPED (Render resumes) or
-FAILED (the worker's error and its log file, or the export error, e.g. a partly rendered
+FAILED (the worker's error and its log file, or "making the render copy failed" and
+`render-copy.log`, or the export error, e.g. a partly rendered
 tier). The session lives in Python only, never in scene properties, so following a render
 never marks the file changed. One session at a time (`render.busy()`).
 
@@ -158,7 +161,8 @@ frames as the animation (`tests/test_ui_preview.py`). Blender wraps playback fro
 
 Checks: `tests/blender/render_panel_check.py` (headless end to end: the test rig as a
 working copy with every mech frame but hover already rendered and stamped; Render on mech
-resumes with two real child Blenders, the timer callback is run by hand, the mod's sheets
+resumes with two real child Blenders from the render copy (the setup file's bytes stay the
+same, the copy is reused next time), the timer callback is run by hand, the mod's sheets
 pass `check_sheets`; a second Render is refused, Stop stops; rendering the tier again keeps
 info.json's version and every Lua byte; Write Mod after a title change too; Export Zip
 gives a `<name>_<version>/` zip with the hover sheet, twice byte-identical; a file

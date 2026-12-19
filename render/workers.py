@@ -17,6 +17,10 @@ render needs lives in its frame folder (the ``frame_dir`` of ``contract.frame_pa
     The work split; each child's state (heartbeat, frames rendered/skipped); its output.
 ``progress.json``
     Written by :meth:`RenderJob.poll`: state, frames done of total, seconds left.
+``render-copy.blend``, ``render-copy.json``, ``render-copy.log``
+    With ``copy=True``: the stripped copy of the setup file the workers open, made by one
+    more child (the copy maker, ``render/render_copy.py``) and reused while its key holds;
+    its state (heartbeat, key, error); the copy maker's output. Workers wait for it.
 ``stop``
     Asks the children to stop after their current frame (:func:`request_stop`).
 
@@ -39,6 +43,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..contract.animations import TIERS, animation, frame_path, tier
+from . import render_copy
 
 # First output line of a worker that started; the parent looks for it.
 READY_PREFIX = "FAB_WORKER_READY "
@@ -59,6 +64,11 @@ WORKER_DIR = "workers"
 #: used for renders this Blender session didn't start; covers loading a large .blend.
 STALE_AFTER = 300.0
 
+#: The copy maker's index argument (workers get a number).
+COPY_INDEX = "copy"
+#: Seconds between two looks at the render copy's state while a worker waits for it.
+COPY_POLL = 0.5
+
 #: Bump when a change here or in ``render/passes.py`` changes the pixels of a frame.
 STAMP_VERSION = 1
 
@@ -72,6 +82,10 @@ FINAL = (DONE, STOPPED, FAILED)
 
 class RenderBusy(RuntimeError):
     """A render is already running (in this session or in this frame folder)."""
+
+
+class RenderCopyError(RuntimeError):
+    """The render copy could not be made; the workers have nothing to open."""
 
 
 # --- units ---------------------------------------------------------------------------------
@@ -264,8 +278,8 @@ def render_running(frame_dir) -> bool:
     that can't be read yet counts as live while it is younger than :data:`STALE_AFTER`."""
     frame_dir = Path(frame_dir)
     job = _ACTIVE.get(str(frame_dir.resolve()))
-    if job is not None and job.processes:
-        return any(p.poll() is None for p in job.processes)
+    if job is not None and (job.processes or job.copy_process is not None):
+        return any(p.poll() is None for p in job.all_processes())
     lock = frame_dir / LOCK_FILE
     if not lock.exists():
         return False
@@ -278,6 +292,9 @@ def render_running(frame_dir) -> bool:
             return False
     if data.get("starting"):
         return now - data.get("created", 0) < STALE_AFTER
+    if data.get("copy") and _state_live(_read_json(render_copy.state_path(frame_dir), {}) or {},
+                                        now):
+        return True
     return any(_state_live(s, now) for s in _states(frame_dir, int(data.get("workers", 0))))
 
 
@@ -310,6 +327,13 @@ def _release_lock(frame_dir: Path, job_id: str) -> None:
     data = _read_json(lock)
     if isinstance(data, dict) and data.get("job") == job_id:
         lock.unlink(missing_ok=True)
+
+
+def copy_ready(frame_dir, key: str) -> bool:
+    """Whether ``frame_dir`` holds a finished render copy with this key."""
+    state = _read_json(render_copy.state_path(frame_dir), {}) or {}
+    return (state.get("state") == DONE and state.get("key") == key
+            and render_copy.copy_path(frame_dir).is_file())
 
 
 def request_stop(frame_dir) -> None:
@@ -347,8 +371,17 @@ def popen_options() -> dict:
     return {"start_new_session": True}
 
 
+def copy_tokens(source, scene_name) -> str:
+    """The render copy's key for ``source``: over every unit of every tier, since the copy
+    keeps what any tier shows."""
+    if not callable(source):
+        return render_copy.copy_key(source, scene_name)
+    return render_copy.copy_key([source(u) for u in select_units()], scene_name)
+
+
 def start_render(frame_dir, units, workers: int, source: str, *, blend=None, package=None,
-                 binary=None, scene=None, engine_id: str = "CYCLES", command=None):
+                 binary=None, scene=None, engine_id: str = "CYCLES", command=None,
+                 copy: bool = False):
     """Start a render of ``units`` into ``frame_dir`` with up to ``workers`` children.
 
     ``source`` is the stamp's source token: a string, or a function of the unit
@@ -361,7 +394,15 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
     (``binary`` defaults to ``bpy.app.binary_path``); ``command(index, job_path)`` replaces
     that, for tests. ``scene`` is the scene name the children render (default: the file's
     active scene).
+
+    With ``copy``, the workers don't open ``blend`` (the setup file): one more child, the
+    copy maker (``index`` = :data:`COPY_INDEX`), opens it, strips it and saves the render
+    copy (``render/render_copy.py``), unless the copy of an earlier render has the same key;
+    the workers start with no file, wait for the copy and open it. ``blend`` is never
+    written.
     """
+    if copy and blend is None and command is None:
+        raise ValueError("a render copy is made from a saved setup file: pass blend")
     frame_dir = Path(frame_dir).resolve()
     if any_render_running():
         raise RenderBusy("a render is already running; one render at a time")
@@ -389,6 +430,16 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
             "units": [u.as_list() for u in units],
             "shares": [[u.as_list() for u in share] for share in shares],
         }
+        make_copy = False
+        if copy and shares:
+            key = copy_tokens(source, scene)
+            make_copy = not copy_ready(frame_dir, key)
+            job["render_copy"] = {"path": str(render_copy.copy_path(frame_dir)), "key": key,
+                                  "reused": not make_copy}
+            if make_copy:
+                render_copy.copy_path(frame_dir).unlink(missing_ok=True)
+                _write_json(render_copy.state_path(frame_dir),
+                            {"state": RUNNING, "beat": now, "key": key, "job": job_id})
         worker_dir = frame_dir / WORKER_DIR
         worker_dir.mkdir(exist_ok=True)
         for old in worker_dir.glob("worker-*"):
@@ -408,21 +459,28 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
                 package = __package__.rsplit(".", 1)[0]
 
             def command(index, path):
-                return child_command(binary, package, blend, [path, index])
+                # With a render copy, only the copy maker opens the setup file.
+                opens = blend if not copy or index == COPY_INDEX else None
+                return child_command(binary, package, opens, [path, index])
 
-        processes = []
-        for index in range(len(shares)):
-            with open(worker_log_path(frame_dir, index), "wb") as log:
-                processes.append(subprocess.Popen(
+        def launch(index, log_path):
+            with open(log_path, "wb") as log:
+                return subprocess.Popen(
                     command(index, str(job_path)), stdin=subprocess.DEVNULL, stdout=log,
-                    stderr=subprocess.STDOUT, **popen_options()))
+                    stderr=subprocess.STDOUT, **popen_options())
+
+        copy_process = None
+        if make_copy:
+            copy_process = launch(COPY_INDEX, render_copy.log_path(frame_dir))
+        processes = [launch(index, worker_log_path(frame_dir, index))
+                     for index in range(len(shares))]
         _write_json(frame_dir / LOCK_FILE,
                     {"job": job_id, "created": now, "workers": len(shares),
-                     "pids": [p.pid for p in processes]})
+                     "copy": make_copy, "pids": [p.pid for p in processes]})
     except BaseException:
         _release_lock(frame_dir, job_id)
         raise
-    render = RenderJob(frame_dir, job, processes)
+    render = RenderJob(frame_dir, job, processes, copy_process)
     _ACTIVE[str(frame_dir)] = render
     render.poll()
     return render
@@ -446,11 +504,37 @@ class RenderJob:
     """A started render. Call :meth:`poll` regularly (e.g. from ``bpy.app.timers``): it
     checks the children, writes ``progress.json`` and releases the lock at the end."""
 
-    def __init__(self, frame_dir, job: dict, processes):
+    def __init__(self, frame_dir, job: dict, processes, copy_process=None):
         self.frame_dir = Path(frame_dir)
         self.job = job
         self.processes = list(processes)
+        self.copy_process = copy_process
         self.progress = None
+
+    def all_processes(self) -> list:
+        """The children this session started: the workers, and the copy maker if any."""
+        extra = [self.copy_process] if self.copy_process is not None else []
+        return self.processes + extra
+
+    def _poll_copy(self, now: float):
+        """The render copy's state for the progress; ``None`` without one. A copy maker that
+        exited without a final state is marked failed, so waiting workers stop at once."""
+        if not self.job.get("render_copy"):
+            return None
+        path = render_copy.state_path(self.frame_dir)
+        state = _read_json(path, {}) or {}
+        status = state.get("state", RUNNING)
+        if status not in FINAL:
+            code = self.copy_process.poll() if self.copy_process is not None else None
+            if code is not None or (self.copy_process is None and not _state_live(state, now)):
+                status = FAILED
+                error = "exited without making it" if code is not None else "no heartbeat"
+                state.update(state=FAILED, error=f"render copy maker {error} "
+                                                 f"(log: {render_copy.log_path(self.frame_dir)})")
+                _write_json(path, state)
+        return {"state": status, "error": state.get("error"),
+                "removed": state.get("removed"), "size": state.get("size"),
+                "reused": bool(self.job["render_copy"].get("reused"))}
 
     @property
     def running(self) -> bool:
@@ -486,7 +570,10 @@ class RenderJob:
         at_start = self.job.get("frames_done_at_start", 0)
         rendered = sum(w["rendered"] for w in workers)
         done = min(total, at_start + rendered)
+        copy = self._poll_copy(now)
         live = [w for w in workers if w["state"] == RUNNING]
+        if copy is not None and copy["state"] == RUNNING:
+            live.append(copy)
         if live:
             state = RUNNING
         elif done >= total:
@@ -513,6 +600,7 @@ class RenderJob:
             "started": started,
             "updated": now,
             "workers": workers,
+            "render_copy": copy,
         }
         _write_json(self.frame_dir / PROGRESS_FILE, self.progress)
         if state != RUNNING:
@@ -523,12 +611,13 @@ class RenderJob:
 
     def stop(self, kill: bool = False) -> None:
         """Ask the children to stop after their current frame; ``kill`` terminates them now
-        (only children this session started)."""
+        (only children this session started). A copy maker this session started is
+        terminated either way: a half-made copy is of no use, the next render makes it."""
         request_stop(self.frame_dir)
-        if kill:
-            for process in self.processes:
-                if process.poll() is None:
-                    process.terminate()
+        doomed = self.all_processes() if kill else [self.copy_process]
+        for process in doomed:
+            if process is not None and process.poll() is None:
+                process.terminate()
 
     def wait(self, timeout=None, interval: float = 0.5) -> dict:
         """Poll until the render ends (or ``timeout`` seconds); returns the progress."""
@@ -543,12 +632,40 @@ class RenderJob:
 # --- child ---------------------------------------------------------------------------------
 
 
-def run_worker(job_path, index: int, render_frame) -> dict:
+def wait_for_copy(job: dict, beat, sleep=time.sleep):
+    """Wait until the job's render copy is made; returns its path, or ``None`` when the
+    ``stop`` file appears first. ``beat()`` is called between looks (the worker's
+    heartbeat). Raises :class:`RenderCopyError` when the copy maker failed or went silent."""
+    frame_dir = Path(job["frame_dir"])
+    wanted = job["render_copy"]
+    path = render_copy.state_path(frame_dir)
+    while True:
+        if (frame_dir / STOP_FILE).exists():
+            return None
+        state = _read_json(path, {}) or {}
+        if state.get("key") == wanted["key"]:
+            if state.get("state") == DONE:
+                return Path(wanted["path"])
+            if state.get("state") in FINAL:
+                raise RenderCopyError(f"the render copy was not made: {state.get('error')}")
+            if not _state_live(state, time.time()):
+                raise RenderCopyError("the render copy maker stopped answering (log: "
+                                      f"{render_copy.log_path(frame_dir)})")
+        else:
+            raise RenderCopyError("no render copy is being made for this render")
+        beat()
+        sleep(COPY_POLL)
+
+
+def run_worker(job_path, index: int, render_frame, open_copy=None) -> dict:
     """Render worker ``index``'s share of the job, skipping frames already on disk.
 
     ``render_frame(unit, frame, layers)`` renders the missing ``layers`` of one frame.
     Updates the worker state file (heartbeat) after every frame and stops early when the
     ``stop`` file appears. Returns the final state.
+
+    A job with a render copy first waits for it (:func:`wait_for_copy`); then
+    ``open_copy(path)``, if given, opens it and returns the ``render_frame`` to use.
     """
     job = json.loads(Path(job_path).read_text(encoding="utf-8"))
     frame_dir = Path(job["frame_dir"])
@@ -564,6 +681,14 @@ def run_worker(job_path, index: int, render_frame) -> dict:
 
     save()
     try:
+        if job.get("render_copy") and share:
+            path = wait_for_copy(job, save)
+            if path is None:
+                save(state=STOPPED)
+                return state
+            if open_copy is not None:
+                render_frame = open_copy(path)
+                save()
         for unit in share:
             save(unit=unit.as_list())
             anim = animation(unit.tier, unit.animation)
@@ -584,6 +709,38 @@ def run_worker(job_path, index: int, render_frame) -> dict:
         save(state=FAILED, error=f"{type(exc).__name__}: {exc}")
         raise
     return state
+
+
+def make_copy(job_path, make) -> dict:
+    """The copy maker: ``make(scene_name, path)`` strips the open setup file and saves the
+    render copy (``render_copy.make``). Writes the copy's state file: running with a
+    heartbeat, then done with the key, or failed with the error. Returns the final state."""
+    job = json.loads(Path(job_path).read_text(encoding="utf-8"))
+    frame_dir = Path(job["frame_dir"])
+    wanted = job["render_copy"]
+    path = render_copy.state_path(frame_dir)
+    state = {"state": RUNNING, "key": wanted["key"], "job": job["job"], "pid": os.getpid(),
+             "beat": time.time()}
+    _write_json(path, state)
+    try:
+        info = make(job.get("scene"), Path(wanted["path"]))
+        state.update(info, state=DONE, beat=time.time())
+    except BaseException as exc:
+        state.update(state=FAILED, beat=time.time(), error=f"{type(exc).__name__}: {exc}")
+        _write_json(path, state)
+        raise
+    _write_json(path, state)
+    return state
+
+
+def blender_copy_maker(scene_name, path):
+    """``make`` for :func:`make_copy` inside Blender: ``render_copy.make`` on the loaded
+    setup file's scene."""
+    import bpy
+
+    scene = bpy.data.scenes[scene_name] if scene_name else bpy.context.scene
+    info = render_copy.make(scene, path)
+    return {"removed": len(info["removed"]), "size": info["size"]}
 
 
 def blender_renderer(frame_dir, scene_name=None, engine_id: str = "CYCLES"):
@@ -632,9 +789,23 @@ def main(argv=None):
         "args": args,
     }
     print(READY_PREFIX + json.dumps(info), flush=True)
-    if len(args) >= 2:
+    if len(args) >= 2 and args[1] == COPY_INDEX:
+        state = make_copy(args[0], blender_copy_maker)
+        print(f"FAB_COPY_END {json.dumps(state)}", flush=True)
+    elif len(args) >= 2:
         job_path, index = args[0], int(args[1])
         job = json.loads(Path(job_path).read_text(encoding="utf-8"))
-        render = blender_renderer(job["frame_dir"], job.get("scene"), job["engine"])
-        state = run_worker(job_path, index, render)
+
+        def renderer():
+            return blender_renderer(job["frame_dir"], job.get("scene"), job["engine"])
+
+        if job.get("render_copy"):
+            def open_copy(path):
+                if Path(bpy.data.filepath or ".").resolve() != Path(path).resolve():
+                    bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False)
+                return renderer()
+
+            state = run_worker(job_path, index, None, open_copy)
+        else:
+            state = run_worker(job_path, index, renderer())
         print(f"FAB_WORKER_END {json.dumps(state)}", flush=True)
