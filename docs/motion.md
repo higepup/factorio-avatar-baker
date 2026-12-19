@@ -133,6 +133,28 @@ Operator `factorio_avatar_baker.make_builtin_poses`: makes every built-in action
 scene's armature (`Scene.factorio_avatar_baker_armature`). The panel shows one dropdown per
 setting and previews it with the timeline set to the action's range ([ui.md](ui.md)).
 
+## The file's own pose
+
+Any action can be picked, and it may key fewer or other channels than the built-ins (a tail,
+a scale). So every animation starts from the file's own pose ([decision 0028](decisions/0028-remembered-file-pose.md)):
+
+- `POSE_CHANNELS`: `location`, `rotation_quaternion`, `rotation_euler`,
+  `rotation_axis_angle`, `scale` of every pose bone.
+- `keyed_channels(action)` → `{(bone, channel, index)}` it keys (`action_fcurves` walks
+  layers → strips → channelbags; `bone_channel(data_path)` parses a pose-bone path).
+- `file_pose(armature)` → `{bone: {channel: [values]}}`: the current values, except where
+  the armature's assigned action (left by Preview Pose or a render) keys a channel: there
+  the value remembered in the armature object's custom property `fab_file_pose` (the
+  current one if none). Reads only.
+- `restore_file_pose(armature)` sets every channel to `file_pose` and remembers it in
+  `fab_file_pose` (saved with the file, so render workers that load the file Preview Pose
+  saved get the same pose). `render/passes.posed` calls it before each frame.
+
+Edits made in Pose mode on a channel the assigned action doesn't key (the tail) count at
+once; one the assigned action keys is overwritten by it anyway and doesn't change the
+remembered pose. A file saved before this existed with an action assigned has no remembered
+pose: the values saved for that action's channels count.
+
 ## Limits
 
 - Bones with `use_inherit_rotation` off or non-default inherit-scale aren't handled

@@ -233,15 +233,17 @@ def setup(scene, engine_id: str = DEFAULT_ENGINE) -> Engine:
 def posed(scene, tier_id: str, animation_name: str, direction: int, frame: int):
     """Pose the scene's avatar for one frame; the armature's transform is put back after.
 
-    Applies the tier's outfit look (``render/look.py``), shows the animation's prop, plays
-    its action (``motion.actions.action_for``) at the frame's sample time, and turns the
+    Applies the tier's outfit look (``render/look.py``), shows the animation's prop, puts
+    the armature back to the file's own pose (``motion.actions.restore_file_pose``: channels
+    the action doesn't key never keep what an earlier animation left), plays its action
+    (``motion.actions.action_for``) at the frame's sample time, and turns the
     armature about the anchor (world Z axis) to face ``direction``. The flipped shadow
     animation is also mirrored left-right (world X). The look, prop, action and scene frame
     stay set afterwards.
     """
     from mathutils import Matrix
 
-    from ..motion.actions import Rig, action_for, assign_action
+    from ..motion.actions import Rig, action_for, assign_action, restore_file_pose
     from . import look
 
     anim = animation(tier_id, animation_name)
@@ -253,6 +255,7 @@ def posed(scene, tier_id: str, animation_name: str, direction: int, frame: int):
 
     look.apply(scene, tier_id)
     render_scene.show_prop(scene, anim.prop)
+    restore_file_pose(armature)  # before action_for: a new built-in reads the unmapped bones
     action = action_for(scene, armature, tier_id, animation_name)
     assign_action(armature, action)
     time = frame_time(tuple(action.frame_range), anim, frame)
