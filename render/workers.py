@@ -742,22 +742,25 @@ def make_copy(job_path, make) -> dict:
                 state["beat"] = time.time()
                 _write_json(path, state)
 
+    def beat_quietly():
+        try:
+            beat()
+        except OSError:
+            pass  # a missed beat is retried at the next one; the copy goes on
+
     beat()
     stopped = threading.Event()
 
     def beat_until_stopped():
         while not stopped.wait(COPY_BEAT):
-            try:
-                beat()
-            except OSError:
-                pass  # a missed beat is retried at the next one; the copy goes on
+            beat_quietly()
 
     thread = threading.Thread(target=beat_until_stopped, name="fab-copy-heartbeat",
                               daemon=True)
     thread.start()
     try:
         try:
-            info = make(job.get("scene"), Path(wanted["path"]), beat)
+            info = make(job.get("scene"), Path(wanted["path"]), beat_quietly)
         finally:
             stopped.set()
             thread.join()

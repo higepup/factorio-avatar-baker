@@ -560,6 +560,26 @@ def test_copy_maker_heartbeat_stops_on_failure(tmp_path, monkeypatch):
     assert on_disk["state"] == workers.FAILED and "broken" in on_disk["error"]
 
 
+def test_copy_maker_step_beat_error_does_not_fail_the_copy(tmp_path, monkeypatch):
+    """A heartbeat write that fails (file kept open past the retries) is skipped, from the
+    thread and from ``make``'s ``beat()`` alike: the copy itself goes on."""
+    job_path = _copy_job(tmp_path)
+
+    def make(scene_name, path, beat):
+        real = workers._write_json
+
+        def refuse(target, data):
+            raise PermissionError("held open")
+
+        monkeypatch.setattr(workers, "_write_json", refuse)
+        beat()
+        monkeypatch.setattr(workers, "_write_json", real)
+        path.write_bytes(b"copy")
+        return {"removed": 0, "size": 4}
+
+    assert workers.make_copy(job_path, make)["state"] == workers.DONE
+
+
 def test_shown_names():
     hidden = {"Body": False, "LOD": True, "Hat": False, "Armor": True}
     empty = {"version": 1, "tiers": {}}

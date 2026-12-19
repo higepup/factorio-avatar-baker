@@ -58,7 +58,8 @@ the parent before the copy is made, so stripping can't cause re-renders.
 - The copy maker (`workers.make_copy`) keeps its heartbeat like a worker: a background
   thread rewrites `beat` every `COPY_BEAT` (10 s), and `render_copy.make` calls `beat()`
   between its steps (after finding what to keep, deleting, purging, saving). The two share
-  a lock, and the thread is stopped before the final state is written. A single Blender call
+  a lock, a beat that can't be written (file held open past the retries) is skipped rather
+  than failing the copy, and the thread is stopped before the final state is written. A single Blender call
   that holds Python's lock (a very long save or purge) pauses the thread; only such one
   step taking longer than `STALE_AFTER` still fails the workers. Opening the setup file
   happens before any Python runs and is covered by the state the parent pre-writes. Why:
