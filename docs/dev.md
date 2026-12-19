@@ -47,6 +47,19 @@ Helpers that aren't checks themselves (e.g. `workers_child.py`, the child proces
   disabled. A shallow clone of a release tag is enough (`git clone --depth 1 --branch v4.10.6`).
   Tested with `bpy` 4.5 and 5.1 from PyPI.
 
+## Benchmark
+
+`scripts/bench_engines.py` times each engine's colour and shadow render (one warm-up frame,
+then `--frames`) and a worker render of `--units` with `--workers 1,2,3`, then prints Markdown
+tables and a `BENCH {json}` line. Without a .blend it uses the box test rig
+(`--subdivide 6` ≈ 120k faces); with a working copy it renders that file's scene:
+
+```
+blender -b <working copy.blend> --python scripts/bench_engines.py -- --units none:running:0-7
+```
+
+EEVEE on Linux needs `libEGL.so.1` (see [blender-platform.md](blender-platform.md#eevee-vs-cycles)).
+
 ## Build and install
 
 - Build from the repo root: `blender --command extension build` (writes
