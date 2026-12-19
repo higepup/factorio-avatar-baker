@@ -3,7 +3,9 @@
 `render/fingerprint.py` (needs bpy). The stamp of a unit ([workers.md](workers.md#stamps-stale-frames))
 keys on a source token. `unit_sources(scene)` returns `source(unit) -> str`: a content hash
 of what that unit's frames show, so a save that changes nothing visible keeps the frames.
-Why this way: [decision 0027](decisions/0027-content-source-token.md).
+Why this way: [decision 0027](decisions/0027-content-source-token.md). The same tokens, over
+every unit, key the reuse of the workers' render copy ([render-copy.md](render-copy.md)); the
+tokens are computed from the open setup file, never from the copy.
 
 ## Three parts
 

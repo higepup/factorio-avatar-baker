@@ -24,6 +24,7 @@ Product intent lives in `design/` (owner-owned).
 | [passes.md](passes.md) | Rendering a frame: posing for a direction, colour and shadow passes, engines (`render/passes.py`) |
 | [workers.md](workers.md) | Background render: units and subsets, lock and liveness, stamps, resume, progress JSON (`render/workers.py`) |
 | [fingerprint.md](fingerprint.md) | The stamp's source token: what counts as a visible change, what a save or Preview Pose leaves alone (`render/fingerprint.py`) |
+| [render-copy.md](render-copy.md) | The stripped copy the workers open: what is kept, reuse key, waiting and failure (`render/render_copy.py`) |
 | [sheets.md](sheets.md) | Packing frames into sheets, shadow cleaning, stand-ins for unrendered tiers, the sheet checker (`output/sheets.py`) |
 | [mod.md](mod.md) | The mod folder: info.json, settings/data/animations Lua, locale, icon; byte-stable Lua and its snapshot; version kept or bumped; frames → mod; the deterministic zip (`output/mod.py`, `export.py`) |
 | [ui.md](ui.md) | The N-panel tab "Factorio": layout, bone list and fixes, add-on hints, outfit Save/Load, Preview Pose and its timeline range, Render / progress / mod output and Export Zip, mod names (`ui/`) |

@@ -11,7 +11,8 @@ outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scen
 `render/scene.py` ([render-scene.md](render-scene.md)), the colour and shadow passes in
 `render/passes.py` ([passes.md](passes.md)), the material look in `render/toon.py`
 ([toon.md](toon.md)), the background workers in
-`render/workers.py` ([workers.md](workers.md)), `motion/sample.py` (sample times) and the built-in
+`render/workers.py` ([workers.md](workers.md)), the stripped render copy they open in
+`render/render_copy.py` ([render-copy.md](render-copy.md)), `motion/sample.py` (sample times) and the built-in
 poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
 `operators.py`) and clip import with the world-space retarget (`motion/retarget.py`;
 [motion.md](motion.md)), and the sidebar tab "Factorio" with outfit Save/Load and Preview
@@ -103,6 +104,8 @@ render/
                        resume, progress file (done, workers.md, decision 0023)
   fingerprint.py       stamp source token: content hash per tier and animation (done,
                        fingerprint.md, decision 0027)
+  render_copy.py       the stripped copy of the setup file the workers open (done,
+                       render-copy.md, decision 0029)
 output/
   sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,
                        sheet size checker (sheets.md, decision 0011)

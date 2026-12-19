@@ -92,7 +92,7 @@ def fake(monkeypatch):
 
     yield command
     for job in list(workers._ACTIVE.values()):
-        for process in job.processes:
+        for process in job.all_processes():
             if process.poll() is None:
                 process.kill()
                 process.wait()
@@ -171,3 +171,14 @@ def test_session_stop(tmp_path, fake, monkeypatch):
     session.stop()
     assert session.wait(timeout=30) == render_ui.STOPPED
     assert "Render resumes it" in session.status()
+
+
+def test_session_reports_failed_render_copy(tmp_path, fake, monkeypatch):
+    monkeypatch.setenv("FAB_FAKE_COPY_FAIL", "1")
+    units = workers.select_units(**HOVER, directions=[0])
+    job = workers.start_render(tmp_path, units, 1, "src", command=fake, copy=True)
+    session = render_ui.RenderSession(tmp_path, tmp_path / "mod", SPEC, "Mech", job,
+                                      export=FakeExport())
+    assert session.wait(timeout=30) == render_ui.FAILED
+    assert "making the render copy failed" in session.status()
+    assert "render-copy.log" in session.status()

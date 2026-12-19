@@ -41,3 +41,4 @@ Consequences: what this makes easy / hard
 | [0026](0026-clean-toon-slot-swap.md) | Clean toon: own copies swapped into slots, originals held by ID properties, emission bands against the fixed sun, Solidify outline |
 | [0027](0027-content-source-token.md) | Stamp source token: a content hash of what the frames show, per tier and animation |
 | [0028](0028-deterministic-mod-zip.md) | Mod zip: deterministic entries (fixed time, order, permissions), PNGs stored, saved through a file dialog |
+| [0029](0029-stripped-render-copy.md) | Workers render from a stripped render copy made by a child Blender, reused by key |
