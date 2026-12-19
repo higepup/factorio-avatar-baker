@@ -9,7 +9,8 @@ normalised naming schemes, the VRM add-on's map first and the topology fallback 
 [bone-mapping.md](bone-mapping.md)), the texture finder (`rig/textures.py`; [textures.md](textures.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scene in
 `render/scene.py` ([render-scene.md](render-scene.md)), the colour and shadow passes in
-`render/passes.py` ([passes.md](passes.md)), the background workers in
+`render/passes.py` ([passes.md](passes.md)), the material look in `render/toon.py`
+([toon.md](toon.md)), the background workers in
 `render/workers.py` ([workers.md](workers.md)), `motion/sample.py` (sample times) and the built-in
 poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
 `operators.py`) and clip import with the world-space retarget (`motion/retarget.py`;
@@ -93,7 +94,9 @@ motion/
 render/
   scene.py             camera, sun, shadow catcher, props on the hand; crop-box framing
                        (done, render-scene.md)
-  look.py              outfits per tier: save/apply (done, outfits.md); "clean toon" materials (M2)
+  look.py              outfits per tier: save/apply (done, outfits.md)
+  toon.py              material look: original or clean toon, optional outline; exact
+                       restore (done, toon.md, decision 0026)
   passes.py            pose one frame, colour + shadow pass, engine objects (Cycles; EEVEE
                        later) (done, passes.md)
   workers.py           background Blender processes: units and subsets, lock, stamps,
