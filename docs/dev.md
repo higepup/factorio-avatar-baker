@@ -69,12 +69,13 @@ made from Quaternius's Universal Animation Library, free Standard tier (CC0; dow
 https://quaternius.com/packs/universalanimationlibrary.html, which links to itch.io):
 
 ```
-blender -b --factory-startup --python scripts/build_bundled_clips.py -- <unzipped pack folder>
+blender -b --factory-startup --python scripts/build_bundled_clips.py -- "<unzipped pack>/Unity/UAL1_Standard.fbx"
 ```
 
-It imports every FBX / glTF file under the folder, takes the seven clips by name, refuses
-with the names it found when one is missing, and prints the file size (expected well under
-1 MB). Commit the .blend; `.gitignore` doesn't exclude it and the manifest ships it.
+Give it the pack's `Unity/UAL1_Standard.fbx` (a folder also works, but then every FBX and
+glTF in it is imported, root-motion twins included). It takes the seven clips by name, refuses
+with the names it found when one is missing, and prints the file size (about 2.3 MB, see
+[cc0-clips.md](cc0-clips.md#size)). Commit the .blend; `.gitignore` doesn't exclude it and the manifest ships it.
 Cloud sessions can't reach itch.io, so this is a local step.
 
 ## Build and install
