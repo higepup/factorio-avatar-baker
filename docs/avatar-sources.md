@@ -17,10 +17,8 @@ nothing is imported, says what to install ([ui.md](ui.md#bone-mapping-decision-0
 
 ## A consistent look at sprite size
 
-- "Clean toon" option: replace materials with one shared node group: base-colour texture ×
-  tint + alpha (clip), flat/2–3 band shading, backface culling off.
-- Optional outline: inverted hull (Solidify, flipped normals, dark material) scaled to ~1 px
-  at the sprite camera's ortho scale. Line Art is cleaner but slower.
+- "Clean toon" look and its optional inverted-hull outline: [toon.md](toon.md). Line Art
+  would be cleaner than the hull but slower.
 - Factorio's vanilla look is soft pre-rendered 3D, not pixel art; light from top-left.
 
 ## Related open-source tools (to learn from)

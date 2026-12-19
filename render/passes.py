@@ -39,6 +39,7 @@ from ..contract.animations import (
 from ..motion.sample import animation_sample_times
 from ..output.png import read_png, read_png_size, write_png
 from . import scene as render_scene
+from . import toon
 
 CYCLES = "CYCLES"
 #: Engine used when none is named.
@@ -202,12 +203,14 @@ def _avatar_objects(scene):
 
 
 def setup(scene, engine_id: str = DEFAULT_ENGINE) -> Engine:
-    """Render settings shared by both passes: engine, transparent film, 8-bit RGBA PNG,
-    plain sRGB colour, camera framed on ``full_box()``. Idempotent."""
+    """Render settings shared by both passes: engine, material look (``render/toon.py``),
+    transparent film, 8-bit RGBA PNG, plain sRGB colour, camera framed on ``full_box()``.
+    Idempotent."""
     eng = engine(engine_id)
     if render_scene.CAMERA not in render_scene.own_objects(scene):
         raise PassError("no Factorio camera: run render.scene.build first")
     eng.setup(scene)
+    toon.sync(scene)
     render = scene.render
     render.film_transparent = True
     render.use_file_extension = False

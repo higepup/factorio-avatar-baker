@@ -12,7 +12,7 @@ the rest imports `bpy` inside functions.
 | Function | Does |
 |---|---|
 | `render_frame(scene, frame_dir, tier, animation, direction, frame, engine_id="CYCLES")` | `setup`, `posed`, then `render_layer` for each of the animation's layers; returns `{layer: path}` |
-| `setup(scene, engine_id)` | Engine, transparent film, 8-bit RGBA PNG, no file extension added, `Standard` view (no look, exposure 0, gamma 1, no curves), no dither, camera framed on `full_box()`. Idempotent; stays set |
+| `setup(scene, engine_id)` | Engine, material look (`toon.sync`, [toon.md](toon.md)), transparent film, 8-bit RGBA PNG, no file extension added, `Standard` view (no look, exposure 0, gamma 1, no curves), no dither, camera framed on `full_box()`. Idempotent; stays set |
 | `posed(scene, tier, animation, direction, frame)` | Context manager: look, prop, action, time, heading (below); the armature's transform is put back on exit |
 | `render_layer(scene, layer, box, path, engine_id)` | Border = `box`, cropped to the border; renders to `<path>.tmp`, checks the size is exactly the box, then renames |
 | `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine` | Pure helpers, tested without Blender |
