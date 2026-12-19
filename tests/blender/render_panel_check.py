@@ -8,15 +8,17 @@ directions) is written beforehand as an earlier render of this very file would h
 it: transparent frames at crop-box size, stamped with the file's key. Render on the mech
 tier then resumes: two child Blenders (workers_child.py) render only the hover frames.
 
-Checks: the file isn't saved again (unchanged) and the workers render from the render copy
-without touching it (its bytes are the same after), the copy is reused while nothing
-visible changes, the render follows the timer to the mod
+Checks: Render returns before the crop-box fit result exists (the fit checker waits behind a
+gate the test opens afterwards), the timer then shows the same lines as ``fit.check`` in
+this session, and the next Render reuses them; the file isn't saved again (unchanged) and
+the workers render from the render copy without touching it (its bytes are the same after),
+the copy is reused while nothing visible changes, the render follows the timer to the mod
 folder, every sheet passes ``check_sheets``, a second Render is refused while busy, Stop
 stops, and rendering the tier again (some frames deleted) leaves info.json's version and
 every Lua file byte-identical. Write Mod after a title change keeps them too; Export Zip
-zips that folder as ``<name>_<version>/`` (twice: same bytes). A file with
-unsaved changes that change nothing visible is saved and keeps its frames; a visible change
-(a material) makes them start over (stopped at once).
+zips that folder as ``<name>_<version>/`` (twice: same bytes). A file with unsaved changes
+that change nothing visible is saved and keeps its frames; a visible change (a material)
+makes them start over (stopped at once).
 
 Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/render_panel_check.py
 (or with a Python that has the ``bpy`` module). tests/test_blender.py runs it under pytest.
@@ -68,7 +70,7 @@ def main():
     from factorio_avatar_baker.contract.animations import animation, tier
     from factorio_avatar_baker.output import mod, sheets
     from factorio_avatar_baker.output.png import encode_png
-    from factorio_avatar_baker.render import fingerprint, render_copy, workers
+    from factorio_avatar_baker.render import fingerprint, fit, fit_job, render_copy, workers
     from factorio_avatar_baker.render import scene as render_scene
     from factorio_avatar_baker.ui import operators
     from factorio_avatar_baker.ui import render as render_ui
@@ -77,7 +79,22 @@ def main():
     package.register()
     folder = Path(os.environ.get("FAB_TEST_DIR") or tempfile.mkdtemp(prefix="fab_render_"))
     folder.mkdir(parents=True, exist_ok=True)
-    render_ui.child_command = workers_check.child_command
+    # The fit checker waits behind a gate the test opens (gate_child.py).
+    gate = folder / "fit-gate"
+    gate.unlink(missing_ok=True)
+
+    def gated(blend):
+        command = workers_check.child_command(blend)
+
+        def wrapped(index, path):
+            real = command(index, path)
+            if str(index) == fit_job.FIT_INDEX:
+                return [sys.executable, str(HERE / "gate_child.py"), str(gate), *real]
+            return real
+
+        return wrapped
+
+    render_ui.child_command = gated
 
     bpy.ops.wm.read_homefile(use_empty=True)
     scene = bpy.context.scene
@@ -126,8 +143,17 @@ def main():
 
     # --- render the mech tier ---------------------------------------------------------------
     render_ui.fit_lines = None
+    began = time.monotonic()
     assert bpy.ops.factorio_avatar_baker.render(tier="mech") == {"FINISHED"}
-    assert render_ui.fit_lines is not None, "Render runs the crop-box fit check"
+    seconds = time.monotonic() - began
+    # Render returned before any fit result exists: the checker is still behind the gate.
+    assert render_ui.fit_lines is None and render_ui.fit_job is not None
+    assert render_ui.fit_job.pending and render_ui.fit_checking()
+    fit_state = fit_job.read(frame_dir)
+    assert fit_state["state"] == fit_job.RUNNING and "lines" not in fit_state, fit_state
+    assert fit_state["tiers"] == ["mech"], fit_state
+    print(f"Render returned in {seconds:.2f} s, fit check pending")
+    gate.touch()
     assert os.stat(blend).st_mtime_ns == mtime, "an unchanged file was saved again"
     session = render_ui.current
     assert session.busy and session.label == tier("mech").label
@@ -140,6 +166,12 @@ def main():
     assert session.job.copy_process is not None, "no render copy made"
     session = follow(render_ui, operators)
     assert session.phase == render_ui.DONE, session.status()
+    # The timer showed the background check's lines: those of the check in this session.
+    assert render_ui.fit_job is None and render_ui.fit_error is None, render_ui.fit_error
+    expected = fit.summary(fit.check(scene, ["mech"]))
+    assert render_ui.fit_lines == expected, (render_ui.fit_lines, expected)
+    assert fit_job.read(frame_dir)["state"] == fit_job.DONE
+    print(f"fit lines from the background check: {render_ui.fit_lines}")
     # The workers rendered from the render copy; the setup file is byte for byte the same.
     assert Path(blend).read_bytes() == setup_bytes, "the setup file changed"
     copy = render_copy.copy_path(frame_dir)
@@ -172,6 +204,8 @@ def main():
         for path in unit.frame_files(frame_dir, 0):
             path.unlink()
     assert bpy.ops.factorio_avatar_baker.render(tier="mech") == {"FINISHED"}
+    # Nothing visible changed: the last fit result is reused at once, no checker starts.
+    assert render_ui.fit_job is None and render_ui.fit_lines == expected
     assert bpy.ops.factorio_avatar_baker.stop_render() == {"FINISHED"}
     session = follow(render_ui, operators)
     assert session.phase in (render_ui.STOPPED, render_ui.DONE), session.status()

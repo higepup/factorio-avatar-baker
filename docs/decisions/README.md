@@ -47,4 +47,5 @@ Consequences: what this makes easy / hard
 | [0032](0032-crop-fit-check.md) | Crop-box fit: evaluated vertices turned in numpy, a warning before render, a live overlay |
 | [0033](0033-copy-maker-heartbeat.md) | Copy maker heartbeat: a background thread plus beats between steps |
 | [0034](0034-hand-edits-beat-remembered-pose.md) | A hand edit of a channel the assigned action keys counts as the file's pose; the pose is remembered on save |
-| [0035](0035-eevee-shadow-white-ground.md) | EEVEE shadow: white diffuse ground lit by the sun alone, alpha = 1 − linear brightness |
+| [0035](0035-fit-check-off-the-ui-thread.md) | Fit check off the UI thread: Render's in a background Blender on the render copy, Check Fit in modal slices |
+| [0036](0036-eevee-shadow-white-ground.md) | EEVEE shadow: white diffuse ground lit by the sun alone, alpha = 1 − linear brightness |

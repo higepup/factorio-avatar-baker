@@ -5,9 +5,10 @@ The Mixamo-named test rig of poses_check.py with the box body of passes_check.py
 skinned tail (armature modifier, weighted to the unmapped bone "Tail"). A long, low tail
 sticks out of idle's colour box at the bottom when the avatar faces north (the tail then
 points at the camera); the check must name idle, north and the overflow that Blender's own
-camera gives. A short tail fits: no issues. The scene's pose, action, frame and looks are
-put back; Check Fit fills the panel's lines and Render stays enabled; the overlay's draw
-handler registers and unregisters.
+camera gives. ``fit.steps`` (the modal Check Fit) gives the same issues, one step per
+evaluation, and puts the scene back when closed halfway (Esc). A short tail fits: no issues.
+The scene's pose, action, frame and looks are put back; Check Fit fills the panel's lines
+and Render stays enabled; the overlay's draw handler registers and unregisters.
 
 Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/fit_check.py
 (or with a Python that has the ``bpy`` module). tests/test_blender.py runs it under pytest.
@@ -145,16 +146,41 @@ def main():
     for issue in issues:
         print("  ", issue)
 
-    # Put back: frame, heading, action, visibility.
-    assert scene.frame_current == 7, scene.frame_current
-    assert same(rig.matrix_world, base)
-    assert rig.animation_data.action == action_before
-    for bone in rig.pose.bones:
-        assert same(bone.matrix_basis, pose_before[bone.name]), f"{bone.name} pose not put back"
-    assert {obj.name: obj.visible_get() for obj in scene.objects} == visible_before
-    assert set(bpy.data.actions.keys()) == actions_before, "built-in actions it made stay"
-    source = fingerprint.unit_sources(scene)
-    assert [source(unit) for unit in units] == tokens_before, "the check changed the token"
+    def assert_put_back():
+        """Frame, heading, action, pose, visibility, actions and source token as before."""
+        assert scene.frame_current == 7, scene.frame_current
+        assert same(rig.matrix_world, base)
+        assert rig.animation_data.action == action_before
+        for bone in rig.pose.bones:
+            assert same(bone.matrix_basis, pose_before[bone.name]), \
+                f"{bone.name} pose not put back"
+        assert {obj.name: obj.visible_get() for obj in scene.objects} == visible_before
+        assert set(bpy.data.actions.keys()) == actions_before, "built-in actions it made stay"
+        now = fingerprint.unit_sources(scene)
+        assert [now(unit) for unit in units] == tokens_before, "the check changed the token"
+
+    assert_put_back()
+
+    # The modal button runs fit.steps in slices: one step per evaluation, the same result.
+    run = fit.steps(scene)
+    progress = []
+    try:
+        while True:
+            progress.append(next(run))
+    except StopIteration as done:
+        sliced = done.value
+    total = progress[0][1]
+    assert progress == [(i, total) for i in range(1, total + 1)], progress
+    assert sliced == issues, "fit.steps differs from fit.check"
+    assert_put_back()
+    # Esc closes the generator halfway: the scene is put back all the same.
+    run = fit.steps(scene)
+    for _ in range(3):
+        next(run)
+    assert rig.animation_data.action != action_before, "posed between two steps"
+    run.close()
+    assert_put_back()
+    print(f"steps: {total} evaluations, the same {len(sliced)} issue(s)")
 
     assert issues, "a long tail must stick out"
     assert {(i.animation, i.layer) for i in issues} == {("idle", MAIN)}, issues
