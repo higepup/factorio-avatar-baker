@@ -8,7 +8,8 @@ from a file, built-in poses and a render scene, saved as a working copy. Then:
   the file, after Preview Pose (which turns the armature, sets an action, the timeline and
   a look) and after changing the mod name and title;
 - changed: a shape key's points, a shape-key value (no look saved), a saved outfit (only
-  its tier), a picked action and one of its keys (only that animation), the texture file,
+  its tier), a picked action and one of its keys (only that animation), the gun hold (only
+  the gun animations, before and after their actions are made), the texture file,
   the material colour and the bone map each give new tokens to exactly the units they show.
 
 Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/fingerprint_check.py
@@ -45,7 +46,7 @@ def main():
     poses_check = load("fab_poses_check", HERE / "poses_check.py")
     passes_check = load("fab_passes_check", HERE / "passes_check.py")
     from factorio_avatar_baker.motion import poses
-    from factorio_avatar_baker.motion.props import SCENE_ACTIONS
+    from factorio_avatar_baker.motion.props import GUN_HOLD, SCENE_ACTIONS
     from factorio_avatar_baker.render import fingerprint, look, workers
     from factorio_avatar_baker.render import scene as render_scene
     from factorio_avatar_baker.rig.bone_map import PROPERTY
@@ -169,6 +170,23 @@ def main():
     fcurve.keyframe_points[0].co.y += 0.3
     keyed = tokens()[0]
     assert changed(pick, keyed) == run_units, "a key of the picked action"
+
+    # --- gun hold: only the gun animations ------------------------------------------------------
+    actions_settings = getattr(scene, SCENE_ACTIONS)
+    gun_units = {u for u in units
+                 if poses.SHARED.get(u.animation, u.animation) in poses.GUN_ANIMATIONS}
+    assert gun_units and gun_units != set(units)
+    setattr(actions_settings, GUN_HOLD, poses.RIFLE)
+    rifle_unmade = tokens()[0]
+    assert changed(keyed, rifle_unmade) == gun_units, "rifle hold, actions not made yet"
+    assert bpy.ops.factorio_avatar_baker.make_builtin_poses() == {"FINISHED"}
+    rifle_made = tokens()[0]
+    assert changed(rifle_unmade, rifle_made) == gun_units, "making the rifle actions"
+    setattr(actions_settings, GUN_HOLD, poses.PISTOL)
+    assert tokens()[0] == keyed, "back to the pistol hold"
+    setattr(actions_settings, GUN_HOLD, poses.RIFLE)
+    assert tokens()[0] == rifle_made, "rifle hold again"
+    setattr(actions_settings, GUN_HOLD, poses.PISTOL)
 
     # --- texture file, material, bone map -----------------------------------------------------
     time.sleep(0.05)

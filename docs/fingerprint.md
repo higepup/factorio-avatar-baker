@@ -34,7 +34,11 @@ equal to what is there changes nothing.
 
 **Animation.** The user's pick for the animation, else the built-in action; walked like the
 shared part. A built-in action not made yet hashes as "not made yet" (the child makes it):
-making it (Preview Pose, Make Built-in Poses) re-renders that animation once.
+making it (Preview Pose, Make Built-in Poses) re-renders that animation once. The built-in
+follows the gun hold (`gun_hold`, [motion.md](motion.md#gun-hold)): each hold has its own
+gun actions, so switching it changes exactly the gun animations' parts; a rifle action not
+made yet hashes with its key (`built-in idle_with_gun+rifle, not made yet`), a pistol one
+keeps the plain text. Switching back finds the old actions, and so the old stamps.
 
 ## Left out (set by the render, or not in the image)
 
@@ -71,7 +75,8 @@ The checks below pass with `bpy` 4.5 and 5.1.
 Preview Pose (two tiers, a facing), and name/title/worker changes; new tokens for exactly
 the affected units after a shape key's points, a shape-key value with no look, a saved
 outfit (its tier only), a look's value, a picked action and one of its keys (that animation
-only), a re-saved texture file, a material value and the bone map.
+only), the gun hold (gun animations only, before and after their actions are made; back
+to pistol gives the old tokens), a re-saved texture file, a material value and the bone map.
 `tests/blender/render_panel_check.py`: Render on a file with unsaved but invisible changes
 saves it and keeps every frame; a material change discards them.
 

@@ -18,7 +18,7 @@ Product intent lives in `design/` (owner-owned).
 | [avatar-sources.md](avatar-sources.md) | Importing avatars, materials/look, clip licences |
 | [cc0-clips.md](cc0-clips.md) | Choosing or bundling default clips; which CC0 clip covers which Factorio animation |
 | [render-scene.md](render-scene.md) | Camera, sun, shadow catcher, props on the hand; framing a crop box (`render/scene.py`) |
-| [motion.md](motion.md) | Built-in poses, clip import and retarget, writing actions (slotted, no `action.fcurves`), the action per animation (`motion/poses.py`, `actions.py`, `retarget.py`, `props.py`) |
+| [motion.md](motion.md) | Built-in poses and the gun hold (pistol/rifle), clip import and retarget, writing actions (slotted, no `action.fcurves`), the action per animation (`motion/poses.py`, `actions.py`, `retarget.py`, `props.py`) |
 | [outfits.md](outfits.md) | Outfits per tier: what a saved look holds, the JSON on the scene, applying it (`render/look.py`) |
 | [toon.md](toon.md) | Material look: "Original materials" or "Clean toon", the outline, switching back (`render/toon.py`) |
 | [passes.md](passes.md) | Rendering a frame: posing for a direction, colour and shadow passes, engines (`render/passes.py`) |
