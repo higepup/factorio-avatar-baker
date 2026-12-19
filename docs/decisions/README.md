@@ -42,3 +42,4 @@ Consequences: what this makes easy / hard
 | [0027](0027-content-source-token.md) | Stamp source token: a content hash of what the frames show, per tier and animation |
 | [0028](0028-deterministic-mod-zip.md) | Mod zip: deterministic entries (fixed time, order, permissions), PNGs stored, saved through a file dialog |
 | [0029](0029-remembered-file-pose.md) | Each animation starts from the file's own pose, remembered on the armature |
+| [0030](0030-stripped-render-copy.md) | Workers render from a stripped render copy made by a child Blender, reused by key |

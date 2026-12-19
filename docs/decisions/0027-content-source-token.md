@@ -1,5 +1,5 @@
 # 0027 Stamp source token: a content hash of what the frames show, per tier and animation
-Status: accepted (replaces the source token of 0023)
+Status: accepted (replaces the source token of 0023); the children open a stripped render copy since 0030
 Context: 0023 keyed stamps on the saved working copy's path, size and mtime, so every save
 (Ctrl+S, Preview Pose, a mod-name or title change) discarded every finished frame (#76).
 Options: (a) hash only the data that affects the image; (b) render from a separate copy,

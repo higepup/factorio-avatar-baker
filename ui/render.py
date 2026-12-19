@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ..output.export import export_mod
 from ..output.mod import ModError, ModSpec
-from ..render import workers
+from ..render import render_copy, workers
 
 RENDERING = "rendering"
 PACKING = "packing"
@@ -199,6 +199,10 @@ class RenderSession:
         self.message = message
 
     def _worker_error(self) -> str:
+        copy = (self.progress or {}).get("render_copy") or {}
+        if copy.get("state") == workers.FAILED:
+            log = render_copy.log_path(self.frame_dir)
+            return f"making the render copy failed: {copy.get('error')} (log: {log})"
         for worker in (self.progress or {}).get("workers", []):
             if worker.get("state") == workers.FAILED:
                 log = workers.worker_log_path(self.frame_dir, worker["index"])

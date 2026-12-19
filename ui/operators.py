@@ -328,9 +328,11 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
             self.report({"ERROR"}, f"Map the bones first; missing: {', '.join(missing)}")
             return {"CANCELLED"}
 
-        # The children render the saved file: save it when it has changes. The stamps key on
-        # a content hash of what the frames show (decision 0027), not on the file, so a save
-        # that changes nothing visible (names, Preview Pose) keeps the frames rendered.
+        # The render starts from the saved file: save it when it has changes. The stamps key
+        # on a content hash of what the frames show (decision 0027), not on the file, so a
+        # save that changes nothing visible (names, Preview Pose) keeps the frames rendered.
+        # The workers open a stripped render copy made from it (decision 0030); this file is
+        # never written by that.
         built = render_scene.CAMERA in render_scene.own_objects(scene)
         if file_changed() or not built:
             render_scene.build(scene, armature)
@@ -344,7 +346,7 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         settings = getattr(scene, SCENE_OUTPUT)
         try:
             job = workers.start_render(frame_dir, units, settings.workers, source, blend=blend,
-                                       scene=scene.name, command=command)
+                                       scene=scene.name, command=command, copy=True)
         except workers.RenderBusy as error:
             job = workers.attach(frame_dir)
             if job is None or not workers.render_running(frame_dir):
