@@ -1,5 +1,5 @@
 # 0029 Each animation starts from the file's own pose, remembered on the armature
-Status: accepted
+Status: accepted; hand edits of keyed channels refined by 0033
 Context: `posed` assigned an action and set the frame but never reset the pose, so a channel
 the action doesn't key kept what the previous animation in that worker left (#81). The
 project manager chose the file's own pose over the rest pose: the owner poses unmapped bones

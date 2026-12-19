@@ -29,7 +29,9 @@ otherwise).
    channel goes back to the file's own pose, so a channel the action doesn't key (a tail, a
    scale) shows the file's pose, never what the animation posed before it left, whatever the
    render order or worker split. Before `action_for`, so a built-in made now reads the
-   file's pose of the unmapped bones.
+   file's pose of the unmapped bones. A tail turned by hand after Preview Pose, while the
+   preview's action (which keys the tail) is still assigned, counts as the file's pose
+   (`tests/blender/preview_edit_check.py`).
 4. `action_for(scene, armature, tier, animation)` assigned; the scene goes to
    `animation_sample_times(action.frame_range, animation)[frame]` (`frame_set` with subframe).
 5. The armature object is turned about the world Z axis through the anchor so the

@@ -48,7 +48,9 @@ The render puts every pose channel back to the file's own pose before playing th
 channels that action doesn't key (`keyed_channels`; a built-in not made yet: all of them).
 Changing the file's tail pose re-renders exactly the animations whose action doesn't key the
 tail. The file's pose of a channel the armature's assigned action keys is the remembered one
-(`fab_file_pose`), so what Preview Pose left there changes nothing.
+(`fab_file_pose`) while it shows the action's value, so what Preview Pose left there (at any
+frame) changes nothing; a hand edit of it counts like any pose change
+([motion.md](motion.md#the-files-own-pose)).
 
 ## Left out (set by the render, or not in the image)
 
@@ -88,8 +90,12 @@ the affected units after a shape key's points, a shape-key value with no look, a
 outfit (its tier only), a look's value, a picked action and one of its keys (that animation
 only), the gun hold (gun animations only, before and after their actions are made; back
 to pistol gives the old tokens), the file's tail pose (the animations whose action doesn't
-key it; not a value Preview Pose's action left on a channel it keys), a re-saved texture
+key it; not a value Preview Pose's action left on a channel it keys, even at another frame;
+a hand edit of such a channel: the animations whose action leaves it unkeyed), a re-saved texture
 file, a material value and the bone map.
+`tests/blender/preview_edit_check.py`: a tail edit made while Preview Pose's tail action is
+assigned changes exactly the tokens of the animations that don't key the tail, and the
+tokens stay equal across Ctrl+S and reopening.
 `tests/blender/render_panel_check.py`: Render on a file with unsaved but invisible changes
 saves it and keeps every frame; a material change discards them.
 
