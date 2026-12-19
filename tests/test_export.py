@@ -161,3 +161,31 @@ def test_resolution_switch_bumps_the_version(tmp_path, tiny):
     # Writing it again at 2× keeps the version.
     assert not export.export_mod(two, mod_dir, spec2).bumped
     assert _version(mod_dir) == "1.1.0"
+
+
+def test_resolution_switch_replaces_split_sheets(tmp_path, monkeypatch):
+    """With a fixed sheet limit (as the real 8192 px) a 2× layer splits into more files than
+    at 1×; writing the mod at one resolution and then the other removes the files only the
+    other names, so the sheet check passes both ways."""
+
+    def fixed_layout(tier_id, name, layer, resolution=1):
+        a = anim.animation(tier_id, name)
+        width = 4 if layer == anim.SHADOW else 2
+        return layout.sheet_layout(width * resolution, 3 * resolution, a.frames, a.directions,
+                                   max_px=96)
+
+    monkeypatch.setattr(sheets, "layer_layout", fixed_layout)
+    monkeypatch.setattr(mod, "layer_layout", fixed_layout)
+    one, two = tmp_path / "frames", tmp_path / "frames_2x"
+    mod_dir = tmp_path / "mod"
+    _write_tier(one, "none", fixed_layout, 50)
+    _write_tier(two, "none", fixed_layout, 60, resolution=2)
+    counts = {r: len(sheets.sheet_paths("none", "running_with_gun", anim.SHADOW, r))
+              for r in (1, 2)}
+    assert counts[1] < counts[2]
+    spec2 = replace(SPEC, resolution=2)
+    export.export_mod(one, mod_dir, SPEC)
+    export.export_mod(two, mod_dir, spec2)
+    assert sheets.check_sheets(mod.sheet_dir(mod_dir), resolution=2) == []
+    export.export_mod(one, mod_dir, SPEC)
+    assert sheets.check_sheets(mod.sheet_dir(mod_dir)) == []

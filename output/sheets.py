@@ -21,7 +21,7 @@ from pathlib import Path, PurePosixPath
 import numpy as np
 
 from ..contract.animations import SHADOW, TIERS, frame_path, iter_frames, tier
-from ..contract.camera import DEFAULT_RESOLUTION
+from ..contract.camera import DEFAULT_RESOLUTION, RESOLUTIONS
 from ..contract.layout import MAX_SHEET_PX, SheetLayout, layer_layout
 from .png import blank_png, encode_png, read_png, read_png_size
 
@@ -39,6 +39,7 @@ __all__ = [
     "pack_frames",
     "pack_layer",
     "pack_tier",
+    "remove_other_resolutions",
     "sheet_paths",
     "verify_sheets",
 ]
@@ -285,8 +286,30 @@ def build_sheets(
     for tier_id in unrendered:
         source = source_id if status.get(source_id) == RENDERED else None
         status[tier_id] = fill_tier(sheet_dir, tier_id, source, resolution)
+    remove_other_resolutions(sheet_dir, resolution)
     verify_sheets(sheet_dir, resolution=resolution)
     return status
+
+
+def remove_other_resolutions(sheet_dir, resolution: int = DEFAULT_RESOLUTION) -> list[Path]:
+    """Delete the sheets another resolution names but ``resolution`` does not (a split layer
+    has ``-1.png``, ``-2.png`` at 2× where 1× has one unnumbered file), so a mod written at
+    one resolution and then the other passes :func:`check_sheets`. Other stray files are
+    left for the checker to report. Returns the files deleted."""
+    root = Path(sheet_dir)
+    removed = []
+    for t in TIERS:
+        for anim, layer in _layers(t.id):
+            keep = set(sheet_paths(t.id, anim, layer, resolution))
+            for other in RESOLUTIONS:
+                if other == resolution:
+                    continue
+                for rel in sheet_paths(t.id, anim, layer, other):
+                    path = root / rel
+                    if rel not in keep and path.is_file():
+                        path.unlink()
+                        removed.append(path)
+    return removed
 
 
 # --- checker -----------------------------------------------------------------------------

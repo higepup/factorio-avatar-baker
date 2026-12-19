@@ -50,6 +50,9 @@ layout there (heavy and power from `none`), else transparent stand-ins for the w
 `check_sheets` reads only PNG headers (`read_png_size`) and reports per file: missing,
 unreadable, size ≠ `layout.file_size(i)`, side over 8192 px, and stray `.png` files in a
 tier folder (e.g. `-3.png` left from a larger layout).
+Before the check, `build_sheets` runs `remove_other_resolutions`: it deletes the files
+another resolution names and this one doesn't (at 2× some layers split into `-1.png`, `-2.png`
+where 1× writes one file, and back), so switching resolution on a written mod passes the check.
 
 ## Speed
 
