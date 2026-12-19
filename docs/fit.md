@@ -4,7 +4,7 @@
 ([contract.md](contract.md#crop-boxes))? Long parts (a tail, ears, hair) that stick out are
 cut off the sprite without a word, so the check warns. **Warning only**: nothing here greys
 or stops Render. Why this way: [decision 0032](decisions/0032-crop-fit-check.md); off the UI
-thread: [decision 0033](decisions/0033-fit-check-off-the-ui-thread.md). Panel side:
+thread: [decision 0035](decisions/0035-fit-check-off-the-ui-thread.md). Panel side:
 [ui.md](ui.md#crop-box-fit).
 
 ## API

@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -159,7 +160,9 @@ def test_source_per_unit(tmp_path):
 def fake(monkeypatch):
     workers._ACTIVE.clear()
     monkeypatch.setenv("FAB_FAKE_DELAY", "0")
-    monkeypatch.delenv("FAB_FAKE_FAIL_AT", raising=False)
+    for name in ("FAB_FAKE_FAIL_AT", "FAB_FAKE_HANG_AT", "FAB_FAKE_COPY_GATE",
+                 "FAB_FAKE_COPY_DELAY", "FAB_FAKE_COPY_FAIL", "FAB_FAKE_SETUP"):
+        monkeypatch.delenv(name, raising=False)
 
     def command(index, job_path):
         return [sys.executable, FAKE_CHILD, job_path, str(index)]
@@ -175,6 +178,26 @@ def fake(monkeypatch):
 
 def _mtimes(frame_dir):
     return {p: p.stat().st_mtime_ns for p in frame_dir.glob("mech/**/*.png")}
+
+
+def _until(condition, what, timeout=60.0):
+    """Wait for ``condition()`` (a state a child reaches and keeps, not a moment in time)."""
+    end = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < end, f"timed out waiting for {what}"
+        time.sleep(0.01)
+
+
+def _finish(job, timeout=60.0):
+    """Wait until every child this session started has exited, then return the progress.
+
+    ``job.wait`` alone returns once the state files are final, while the children may still
+    be exiting with their log files open (Windows then refuses to delete those files)."""
+    for process in job.all_processes():
+        process.wait(timeout=timeout)
+    progress = job.wait(timeout=timeout, interval=0.05)
+    assert progress["state"] != workers.RUNNING, progress
+    return progress
 
 
 def test_full_render_and_progress(tmp_path, fake):
@@ -195,28 +218,31 @@ def test_full_render_and_progress(tmp_path, fake):
 
 
 def test_killed_render_resumes_without_rerendering(tmp_path, fake, monkeypatch):
-    monkeypatch.setenv("FAB_FAKE_DELAY", "0.1")
+    # Each worker renders 4 frames, writes the first layer of its 5th and hangs there: the
+    # kill comes at that known point, with a half-written frame on disk.
+    monkeypatch.setenv("FAB_FAKE_HANG_AT", "4")
     units = workers.select_units(**HOVER)
     job = workers.start_render(tmp_path, units, 2, "src", command=fake)
-    deadline = time.monotonic() + 30
-    while job.poll()["frames_done"] < 8 and time.monotonic() < deadline:
-        time.sleep(0.05)
+    markers = [workers.worker_state_path(tmp_path, i).with_suffix(".hang") for i in range(2)]
+    _until(lambda: all(m.exists() for m in markers), "both workers to hang")
     for process in job.processes:
         process.kill()
         process.wait()
     progress = job.poll()
     assert progress["state"] == workers.FAILED
-    assert 8 <= progress["frames_done"] < 40
+    assert progress["frames_done"] == 8
     assert not (tmp_path / workers.LOCK_FILE).exists()
     before = _mtimes(tmp_path)
+    assert len(before) == 8 * 2 + 2  # 8 frames of main + shadow, 2 frames with one layer
     finished = sum(1 for u in units for f in range(5) if u.frame_done(tmp_path, f))
-    assert finished >= 8
+    assert finished == 8
 
-    monkeypatch.setenv("FAB_FAKE_DELAY", "0")
+    monkeypatch.delenv("FAB_FAKE_HANG_AT")
     job = workers.start_render(tmp_path, units, 2, "src", command=fake)
     assert job.job["frames_done_at_start"] == finished
-    progress = job.wait(timeout=60, interval=0.05)
+    progress = _finish(job)
     assert progress["state"] == workers.DONE, progress
+    # The half-written frames count as rendered: only their missing layer is written.
     assert sum(w["rendered"] for w in progress["workers"]) == 40 - finished
     assert sum(w["skipped"] for w in progress["workers"]) == finished
     after = _mtimes(tmp_path)
@@ -327,12 +353,17 @@ def test_copy_key():
 
 def test_render_from_copy_then_reuse_it(tmp_path, fake, monkeypatch):
     units = workers.select_units(**HOVER, directions=[0, 1])
-    monkeypatch.setenv("FAB_FAKE_COPY_DELAY", "0.3")
+    gate = tmp_path / "copy-gate"
+    monkeypatch.setenv("FAB_FAKE_COPY_GATE", str(gate))
     job = workers.start_render(tmp_path, units, 2, "src", command=fake, copy=True)
     assert job.copy_process is not None and len(job.processes) == 2
     assert job.job["render_copy"]["reused"] is False
+    # The copy maker waits for the gate: the render is running, no frame is made yet.
     assert workers.render_running(tmp_path)
-    progress = job.wait(timeout=60, interval=0.05)
+    assert job.poll()["state"] == workers.RUNNING
+    assert _frame_bytes(tmp_path) == set()
+    gate.write_text("open")
+    progress = _finish(job)
     assert progress["state"] == workers.DONE, progress
     assert progress["render_copy"]["state"] == workers.DONE
     assert progress["render_copy"]["removed"] == 3
@@ -350,7 +381,7 @@ def test_render_from_copy_then_reuse_it(tmp_path, fake, monkeypatch):
     monkeypatch.setenv("FAB_FAKE_SETUP", "changed")
     job = workers.start_render(tmp_path, units, 2, "src", command=fake, copy=True)
     assert job.copy_process is None and job.job["render_copy"]["reused"] is True
-    progress = job.wait(timeout=60, interval=0.05)
+    progress = _finish(job)
     assert progress["state"] == workers.DONE, progress
     assert progress["render_copy"]["reused"] is True
     assert copy.stat().st_mtime_ns == made
@@ -359,12 +390,12 @@ def test_render_from_copy_then_reuse_it(tmp_path, fake, monkeypatch):
     # A new source: frames discarded and the copy made again.
     job = workers.start_render(tmp_path, units, 2, "src2", command=fake, copy=True)
     assert job.copy_process is not None
-    assert job.wait(timeout=60, interval=0.05)["state"] == workers.DONE
+    assert _finish(job)["state"] == workers.DONE
     assert _frame_bytes(tmp_path) == {b"copy of changed"}
 
     # Nothing left to render: no copy maker, no workers.
     job = workers.start_render(tmp_path, units, 2, "src3x", command=fake, copy=False)
-    job.wait(timeout=60, interval=0.05)
+    assert _finish(job)["state"] == workers.DONE
     job = workers.start_render(tmp_path, units, 2, "src3x", command=fake, copy=True)
     assert job.processes == [] and job.copy_process is None
     assert job.progress["state"] == workers.DONE
@@ -475,6 +506,78 @@ def test_wait_for_copy(tmp_path):
         workers.wait_for_copy(job, lambda: None, sleep=lambda s: None)
     (tmp_path / workers.STOP_FILE).write_text("stop")
     assert workers.wait_for_copy(job, lambda: None) is None
+
+
+def _copy_job(tmp_path):
+    job_path = tmp_path / workers.JOB_FILE
+    workers._write_json(job_path, {"job": "j", "frame_dir": str(tmp_path), "scene": "S",
+                                   "render_copy": {"path": str(tmp_path / "c.blend"),
+                                                   "key": "k"}})
+    return job_path
+
+
+def _beats(tmp_path):
+    return (workers._read_json(render_copy.state_path(tmp_path), {}) or {}).get("beat")
+
+
+def test_copy_maker_heartbeats_while_making(tmp_path, monkeypatch):
+    """A copy that takes longer than STALE_AFTER keeps its heartbeat: from a background
+    thread while ``make`` is busy, and from ``make``'s own ``beat()`` between its steps."""
+    monkeypatch.setattr(workers, "COPY_BEAT", 0.01)
+    job_path = _copy_job(tmp_path)
+    seen = []
+
+    def make(scene_name, path, beat):
+        assert scene_name == "S"
+        first = _beats(tmp_path)
+        _until(lambda: (_beats(tmp_path) or 0) > first, "a beat from the thread", 30)
+        seen.append(_beats(tmp_path))
+        before = _beats(tmp_path)
+        beat()
+        assert _beats(tmp_path) >= before
+        path.write_bytes(b"copy")
+        return {"removed": 1, "size": 4}
+
+    state = workers.make_copy(job_path, make)
+    assert seen and state["state"] == workers.DONE
+    assert not any(t.name == "fab-copy-heartbeat" for t in threading.enumerate())
+    # Once done, no late beat overwrites the final state.
+    on_disk = workers._read_json(render_copy.state_path(tmp_path))
+    assert on_disk["state"] == workers.DONE and on_disk["removed"] == 1
+
+
+def test_copy_maker_heartbeat_stops_on_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(workers, "COPY_BEAT", 0.01)
+    job_path = _copy_job(tmp_path)
+
+    def make(scene_name, path, beat):
+        raise RuntimeError("broken")
+
+    with pytest.raises(RuntimeError, match="broken"):
+        workers.make_copy(job_path, make)
+    assert not any(t.name == "fab-copy-heartbeat" for t in threading.enumerate())
+    on_disk = workers._read_json(render_copy.state_path(tmp_path))
+    assert on_disk["state"] == workers.FAILED and "broken" in on_disk["error"]
+
+
+def test_copy_maker_step_beat_error_does_not_fail_the_copy(tmp_path, monkeypatch):
+    """A heartbeat write that fails (file kept open past the retries) is skipped, from the
+    thread and from ``make``'s ``beat()`` alike: the copy itself goes on."""
+    job_path = _copy_job(tmp_path)
+
+    def make(scene_name, path, beat):
+        real = workers._write_json
+
+        def refuse(target, data):
+            raise PermissionError("held open")
+
+        monkeypatch.setattr(workers, "_write_json", refuse)
+        beat()
+        monkeypatch.setattr(workers, "_write_json", real)
+        path.write_bytes(b"copy")
+        return {"removed": 0, "size": 4}
+
+    assert workers.make_copy(job_path, make)["state"] == workers.DONE
 
 
 def test_shown_names():

@@ -60,7 +60,9 @@ Any error before the children start releases the lock.
   while its state is not final and its `beat` is younger than `STALE_AFTER` (300 s). The
   child updates `beat` at each unit and after every frame.
 - A copy maker counts like a worker: `Popen.poll()`, else its heartbeat in
-  `render-copy.json` while the lock says `"copy": true`.
+  `render-copy.json` while the lock says `"copy": true`. It beats from a background thread
+  every `COPY_BEAT` (10 s) and between its steps ([render-copy.md](render-copy.md#waiting-and-failure)),
+  so a copy that takes longer than `STALE_AFTER` doesn't fail the waiting workers.
 - A lock without a worker list (`"starting"`, or unreadable) is live while younger than
   `STALE_AFTER`. A dead lock is deleted and taken over.
 
@@ -83,7 +85,10 @@ change alters frame pixels.
 Windows refuses to replace or open a file that another process has open at that moment
 (`PermissionError`), and the parent reads the state files the children rewrite. The JSON
 helpers retry such a clash for up to about two seconds, so a child never fails on a
-heartbeat write and the parent never misreads a live worker as dead.
+heartbeat write and the parent never misreads a live worker as dead. Deleting the last
+render's worker files and render copy at start (`_unlink`) retries the same way: a render
+ends once the state files are final, while its children may still be exiting with their
+log files open.
 
 ## Child (`main` → `run_worker`)
 
@@ -119,12 +124,16 @@ callback (the panel, [ui.md](ui.md#render)); `wait()` polls in a loop (tests).
 
 - `tests/test_workers.py` with `tests/workers_fake_child.py` (no Blender): resume after a
   kill, refusal in the same and in another session, dead-lock takeover, stamps, subsets,
-  failure, progress and ETA.
+  failure, progress and ETA, the copy maker's heartbeat. The resume and render-copy tests
+  don't race timers: the fake worker hangs at a set frame (`FAB_FAKE_HANG_AT`, half a frame
+  written, then a `worker-<i>.hang` marker) and the fake copy maker waits for a gate file
+  (`FAB_FAKE_COPY_GATE`); a test waits for that state, and for the children to exit
+  before the next start.
 - `tests/blender/render_copy_check.py`: workers rendering from the render copy
   ([render-copy.md](render-copy.md#checks)).
 - `tests/blender/workers_check.py` with `workers_child.py`: two real child Blenders
   (`bpy` module or binary) render mech hover directions 0–1, are killed halfway and resume
   without touching finished frames.
 
-*Unverified (needs-local):* Windows console windows and children outliving Blender, RAM
+*Unverified (needs-local):* `tests/test_workers.py` 10 runs in a row on Windows; Windows console windows and children outliving Blender, RAM
 and GPU sharing with many workers, speed on real avatars.

@@ -7,7 +7,7 @@ for the render copy like a worker (``workers.wait_for_copy``), opens it, runs
 ``fit.check`` for the rendered tiers and writes the summary lines to ``fit.json`` in the
 frame folder. The panel's timer reads that file (:meth:`FitJob.poll`) and shows the lines
 when they are there. With no render copy (nothing left to render) it opens the saved setup
-file instead. See docs/fit.md and decision 0033.
+file instead. See docs/fit.md and decision 0035.
 
 ``fit.json`` is the request and the result: the parent writes ``running`` with the key,
 tiers, scene and render copy; the child adds a heartbeat, then ``done`` with ``lines`` or

@@ -26,8 +26,14 @@ are walked in place. Plain custom properties count; property groups (add-on stor
 Bulk data is read with `foreach_get`: mesh, curves and point-cloud attributes (but not the
 editor-only `.select*` / `.hide*` ones), face offsets, vertex-group weights, shape-key points,
 F-curve keys. Images: the packed bytes, else size and mtime of the file (missing counts);
-linked libraries: their file's size and mtime. Not the path, so moving the project folder
-keeps the frames.
+linked libraries: their file's size and mtime.
+
+**Paths.** A path string (a `FILE_PATH` or `DIR_PATH` property such as `Image.filepath`, and
+a linked library's path in ID keys) is hashed as `normalise_path` spells it: `\` becomes `/`,
+the blend-relative `//` stays with extra slashes and `./` after it dropped, `a//b`, `a/./b`
+and `a/x/../b` collapse, and on Windows it is lowercased. Blender on Windows saves
+`//textures/skin.png` as `//textures\skin.png`; both give the same token. Relative paths (the
+default) don't change when the project folder moves, so neither do the frames.
 
 **Tier.** Per outfit object (`look.outfit_objects`): shown or not and each shape-key value,
 as `look.apply` would leave them for the tier (its look, else No armor's). With no look
@@ -48,7 +54,9 @@ The render puts every pose channel back to the file's own pose before playing th
 channels that action doesn't key (`keyed_channels`; a built-in not made yet: all of them).
 Changing the file's tail pose re-renders exactly the animations whose action doesn't key the
 tail. The file's pose of a channel the armature's assigned action keys is the remembered one
-(`fab_file_pose`), so what Preview Pose left there changes nothing.
+(`fab_file_pose`) while it shows the action's value, so what Preview Pose left there (at any
+frame) changes nothing; a hand edit of it counts like any pose change
+([motion.md](motion.md#the-files-own-pose)).
 
 ## Left out (set by the render, or not in the image)
 
@@ -88,10 +96,19 @@ the affected units after a shape key's points, a shape-key value with no look, a
 outfit (its tier only), a look's value, a picked action and one of its keys (that animation
 only), the gun hold (gun animations only, before and after their actions are made; back
 to pistol gives the old tokens), the file's tail pose (the animations whose action doesn't
-key it; not a value Preview Pose's action left on a channel it keys), a re-saved texture
-file, a material value and the bone map.
+key it; not a value Preview Pose's action left on a channel it keys, even at another frame;
+a hand edit of such a channel: the animations whose action leaves it unkeyed), a re-saved texture
+file, a material value and the bone map; the same tokens for `//skin.png`, `//./skin.png`
+and `//.\skin.png` (backslash resolved as Windows does), another for `//other.png`.
+`tests/test_fingerprint.py` (no Blender): `normalise_path` spellings, and the walk of a path
+property with `/` and `\`.
+`tests/blender/preview_edit_check.py`: a tail edit made while Preview Pose's tail action is
+assigned changes exactly the tokens of the animations that don't key the tail, and the
+tokens stay equal across Ctrl+S and reopening; a second scene holding the armature at
+another frame doesn't make the preview's value an edit.
 `tests/blender/render_panel_check.py`: Render on a file with unsaved but invisible changes
 saves it and keeps every frame; a material change discards them.
 
-*Unverified (needs-local):* tokens staying equal across save and reopen with real avatars
+*Unverified (needs-local):* a texture path Blender on Windows rewrote with `\` keeping the
+frames; tokens staying equal across save and reopen with real avatars
 (VRM add-on data, many materials, linked libraries); the time it takes on them.

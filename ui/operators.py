@@ -11,7 +11,7 @@ from bpy_extras.io_utils import ExportHelper
 
 from ..contract import humanoid
 from ..contract.animations import TIERS, animation, tier
-from ..motion.actions import PoseError
+from ..motion.actions import PoseError, remember_file_pose
 from ..output.export import export_zip
 from ..output.mod import ModError, written_folder_name
 from ..render import look
@@ -221,6 +221,18 @@ class FACTORIO_AVATAR_BAKER_OT_preview_pose(bpy.types.Operator):
             f"({action.name})",
         )
         return {"FINISHED"}
+
+
+@bpy.app.handlers.persistent
+def _remember_pose_on_save(_filepath=None, *_args):
+    """Before every save, remember each scene armature's own pose (``fab_file_pose``): a hand
+    edit of a channel Preview Pose's still-assigned action keys would be lost when the file
+    is opened again (loading plays the action over it), so it goes into the file (#90)."""
+    for scene in bpy.data.scenes:
+        armature = render_scene.armature_of(scene)
+        if armature is not None and armature.animation_data is not None \
+                and armature.animation_data.action is not None:
+            remember_file_pose(armature)
 
 
 def _look_through_camera(context):
@@ -511,7 +523,7 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
             self.report({"INFO"}, f"Rendering {label.lower()} with {len(job.processes)} "
                                   f"worker(s) into {frame_dir}")
             # Crop-box fit: in one more background Blender on the render copy (decision
-            # 0033), so Render returns at once; the panel's timer shows the lines when
+            # 0035), so Render returns at once; the panel's timer shows the lines when
             # they're written. A warning only: the render goes ahead whatever it finds.
             try:
                 render_ui.follow_fit(fit_job.start(
@@ -626,9 +638,13 @@ _CLASSES = (
 def register():
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
+    if _remember_pose_on_save not in bpy.app.handlers.save_pre:
+        bpy.app.handlers.save_pre.append(_remember_pose_on_save)
 
 
 def unregister():
+    if _remember_pose_on_save in bpy.app.handlers.save_pre:
+        bpy.app.handlers.save_pre.remove(_remember_pose_on_save)
     if bpy.app.timers.is_registered(_tick):
         bpy.app.timers.unregister(_tick)
     for cls in reversed(_CLASSES):

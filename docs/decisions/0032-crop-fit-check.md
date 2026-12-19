@@ -1,5 +1,5 @@
 # 0032 Crop-box fit: evaluated vertices turned in numpy, a warning before render, a live overlay
-Status: accepted; where the check runs (Check Fit, Render) superseded by 0033
+Status: accepted; where the check runs (Check Fit, Render) superseded by 0035
 Context: parts that stick out of the fixed crop boxes are cut off silently (#78). The check
 must be fast enough to run interactively and at every Render, and must never block a render.
 Options for the geometry: object bounding boxes (cheap, but a curled tail's box overstates

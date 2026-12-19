@@ -30,6 +30,7 @@ import hashlib
 import json
 import math
 import os
+import posixpath
 
 from . import look
 from . import scene as render_scene
@@ -133,6 +134,34 @@ _ATTRIBUTE_FIELDS = {
 }
 
 
+#: String subtypes holding a file or folder path: hashed as :func:`normalise_path` gives them.
+PATH_SUBTYPES = frozenset({"FILE_PATH", "DIR_PATH"})
+
+
+def normalise_path(path: str, windows: bool | None = None) -> str:
+    """``path`` in one spelling per file, so that rewriting it doesn't change the token.
+
+    Blender on Windows saves ``//textures/skin.png`` as ``//textures\\skin.png``. Backslashes
+    become ``/``; the blend-relative prefix ``//`` stays, with extra slashes and ``./`` after
+    it dropped (``//\\textures``, ``///textures``, ``//./textures``); ``a//b``, ``a/./b`` and
+    ``a/x/../b`` are collapsed. On Windows (``windows``, default: this system) paths ignore
+    case, so they are lowercased."""
+    if not path:
+        return path
+    if windows is None:
+        windows = os.name == "nt"
+    relative = path.startswith("//")
+    body = (path[2:] if relative else path).replace("\\", "/")
+    if relative:
+        body = body.lstrip("/")
+    body = posixpath.normpath(body) if body else body
+    if relative:
+        body = "//" + (body.lstrip("/") if body != "." else "")
+    if windows:
+        body = body.lower()
+    return body
+
+
 def _sha(data) -> str:
     return hashlib.sha256(data if isinstance(data, bytes) else data.encode()).hexdigest()
 
@@ -148,7 +177,8 @@ def _type_names(struct):
 
 
 def _id_key(block) -> str:
-    return f"{block.id_type}:{block.name}:{block.library.filepath if block.library else ''}"
+    library = normalise_path(block.library.filepath) if block.library else ""
+    return f"{block.id_type}:{block.name}:{library}"
 
 
 def _plain(value):
@@ -251,6 +281,8 @@ class Walker:
                 for item in value:
                     self.pointer(item, owner, items, depth)
                 out.append(items)
+            elif prop.type == "STRING" and getattr(prop, "subtype", "") in PATH_SUBTYPES:
+                out.append(normalise_path(value))
             else:
                 out.append(_plain(value))
         self.id_properties(struct, out)

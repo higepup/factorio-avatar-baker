@@ -38,6 +38,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,8 @@ COPY_INDEX = "copy"
 FIT_INDEX = "fit"
 #: Seconds between two looks at the render copy's state while a worker waits for it.
 COPY_POLL = 0.5
+#: Seconds between two heartbeats of the copy maker's background thread.
+COPY_BEAT = 10.0
 
 #: Bump when a change here or in ``render/passes.py`` changes the pixels of a frame.
 STAMP_VERSION = 1
@@ -195,6 +198,11 @@ def _read_json(path: Path, default=None):
         return json.loads(text)
     except (OSError, ValueError):
         return default
+
+
+def _unlink(path: Path) -> None:
+    """Delete ``path`` if it is there, retrying while another process has it open."""
+    _retry_sharing(lambda: Path(path).unlink(missing_ok=True))
 
 
 def worker_state_path(frame_dir, index: int) -> Path:
@@ -439,13 +447,13 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
             job["render_copy"] = {"path": str(render_copy.copy_path(frame_dir)), "key": key,
                                   "reused": not make_copy}
             if make_copy:
-                render_copy.copy_path(frame_dir).unlink(missing_ok=True)
+                _unlink(render_copy.copy_path(frame_dir))
                 _write_json(render_copy.state_path(frame_dir),
                             {"state": RUNNING, "beat": now, "key": key, "job": job_id})
         worker_dir = frame_dir / WORKER_DIR
         worker_dir.mkdir(exist_ok=True)
         for old in worker_dir.glob("worker-*"):
-            old.unlink()
+            _unlink(old)  # the last render's children may still be exiting (logs open)
         job_path = frame_dir / JOB_FILE
         _write_json(job_path, job)
         for index, share in enumerate(shares):
@@ -714,18 +722,50 @@ def run_worker(job_path, index: int, render_frame, open_copy=None) -> dict:
 
 
 def make_copy(job_path, make) -> dict:
-    """The copy maker: ``make(scene_name, path)`` strips the open setup file and saves the
-    render copy (``render_copy.make``). Writes the copy's state file: running with a
-    heartbeat, then done with the key, or failed with the error. Returns the final state."""
+    """The copy maker: ``make(scene_name, path, beat)`` strips the open setup file and saves
+    the render copy (``render_copy.make``). Writes the copy's state file: running with a
+    heartbeat, then done with the key, or failed with the error. Returns the final state.
+
+    The heartbeat, like a worker's, keeps waiting workers and a later Blender session from
+    taking the copy maker for dead (:data:`STALE_AFTER`): a background thread writes it every
+    :data:`COPY_BEAT` seconds, and ``make`` calls ``beat()`` between its steps. A Blender call
+    that holds Python's lock (one long save) stops the thread until it returns."""
     job = json.loads(Path(job_path).read_text(encoding="utf-8"))
     frame_dir = Path(job["frame_dir"])
     wanted = job["render_copy"]
     path = render_copy.state_path(frame_dir)
     state = {"state": RUNNING, "key": wanted["key"], "job": job["job"], "pid": os.getpid(),
              "beat": time.time()}
-    _write_json(path, state)
+    writing = threading.Lock()
+
+    def beat():
+        with writing:  # the thread and ``make`` both beat; one writer of the .tmp at a time
+            if state["state"] == RUNNING:
+                state["beat"] = time.time()
+                _write_json(path, state)
+
+    def beat_quietly():
+        try:
+            beat()
+        except OSError:
+            pass  # a missed beat is retried at the next one; the copy goes on
+
+    beat()
+    stopped = threading.Event()
+
+    def beat_until_stopped():
+        while not stopped.wait(COPY_BEAT):
+            beat_quietly()
+
+    thread = threading.Thread(target=beat_until_stopped, name="fab-copy-heartbeat",
+                              daemon=True)
+    thread.start()
     try:
-        info = make(job.get("scene"), Path(wanted["path"]))
+        try:
+            info = make(job.get("scene"), Path(wanted["path"]), beat_quietly)
+        finally:
+            stopped.set()
+            thread.join()
         state.update(info, state=DONE, beat=time.time())
     except BaseException as exc:
         state.update(state=FAILED, beat=time.time(), error=f"{type(exc).__name__}: {exc}")
@@ -735,13 +775,13 @@ def make_copy(job_path, make) -> dict:
     return state
 
 
-def blender_copy_maker(scene_name, path):
+def blender_copy_maker(scene_name, path, beat=None):
     """``make`` for :func:`make_copy` inside Blender: ``render_copy.make`` on the loaded
-    setup file's scene."""
+    setup file's scene, with ``beat()`` between its steps."""
     import bpy
 
     scene = bpy.data.scenes[scene_name] if scene_name else bpy.context.scene
-    info = render_copy.make(scene, path)
+    info = render_copy.make(scene, path, beat)
     return {"removed": len(info["removed"]), "size": info["size"]}
 
 

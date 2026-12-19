@@ -167,17 +167,27 @@ a scale). So every animation starts from the file's own pose ([decision 0029](de
 - `keyed_channels(action)` → `{(bone, channel, index)}` it keys (`action_fcurves` walks
   layers → strips → channelbags; `bone_channel(data_path)` parses a pose-bone path).
 - `file_pose(armature)` → `{bone: {channel: [values]}}`: the current values, except where
-  the armature's assigned action (left by Preview Pose or a render) keys a channel: there
-  the value remembered in the armature object's custom property `fab_file_pose` (the
-  current one if none). Reads only.
+  the armature's assigned action (left by Preview Pose or a render) keys a channel and the
+  channel still shows the action's value: there the value remembered in the armature
+  object's custom property `fab_file_pose` (the current one if none). "The action's value"
+  = its F-curves evaluated at the frame (with subframe) of any scene using the
+  armature (each may have posed it last), within `HAND_EDIT_TOLERANCE`, all indices of the channel together (a quaternion
+  is never half remembered). A keyed channel that differs was set by hand: its current value
+  counts ([decision 0034](decisions/0034-hand-edits-beat-remembered-pose.md)). Reads only.
+- `remember_file_pose(armature)` stores `file_pose` in `fab_file_pose` without moving a
+  bone. A `save_pre` handler (`ui/operators.py`) calls it on each scene's armature with an
+  action assigned: loading a file plays that action over the saved values, so a hand edit
+  must be in the remembered pose before the file is written.
 - `restore_file_pose(armature)` sets every channel to `file_pose` and remembers it in
   `fab_file_pose` (saved with the file, so render workers that load the file Preview Pose
   saved get the same pose). `render/passes.posed` calls it before each frame.
 
-Edits made in Pose mode on a channel the assigned action doesn't key (the tail) count at
-once; one the assigned action keys is overwritten by it anyway and doesn't change the
-remembered pose. A file saved before this existed with an action assigned has no remembered
-pose: the values saved for that action's channels count.
+Edits made in Pose mode count at once, also on a channel the assigned action keys (the
+owner turns the tail Preview Pose's tail clip keys): posing another animation, the
+fingerprint and Ctrl+S then reopening all use the edit. Playing the preview to another frame
+is not an edit. An edit that is scrubbed over before anything poses or saves is lost, as
+Blender overwrites it. A file saved before the remembered pose existed with an action
+assigned has none: the values saved for that action's channels count.
 
 ## Limits
 

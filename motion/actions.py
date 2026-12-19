@@ -339,23 +339,47 @@ def bone_channel(data_path):
 
 def keyed_channels(action) -> set:
     """``{(bone, channel, index)}``: the pose-bone transform channels ``action`` keys."""
-    keyed = set()
+    return set(_keyed_curves(action))
+
+
+def _keyed_curves(action) -> dict:
+    """``{(bone, channel, index): fcurve}`` of the pose-bone transform channels ``action``
+    keys (the first F-curve found for a channel)."""
+    curves = {}
     for fcurve in action_fcurves(action) if action is not None else ():
         bone, channel = bone_channel(fcurve.data_path)
         if bone is not None:
-            keyed.add((bone, channel, fcurve.array_index))
-    return keyed
+            curves.setdefault((bone, channel, fcurve.array_index), fcurve)
+    return curves
+
+
+#: How far a keyed channel's value may be from the action's own value at the scene frame and
+#: still count as the action's (values are stored as 32-bit floats).
+HAND_EDIT_TOLERANCE = 1e-4
+
+
+def _scene_times(armature) -> set:
+    """The frames (with subframe) the armature's action may have been last evaluated at: those
+    of every scene using it (an armature linked into several scenes is posed by whichever was
+    evaluated last); empty if it is in none."""
+    return {scene.frame_current + scene.frame_subframe
+            for scene in getattr(armature, "users_scene", ())}
 
 
 def file_pose(armature) -> dict:
     """The file's own pose: ``{bone: {channel: [values]}}`` for every pose bone.
 
     The current values, except where the action assigned to the armature (left by Preview
-    Pose or a render) keys a channel: that value is the action's, so the one remembered in
-    :data:`FILE_POSE` counts (the current one if nothing is remembered). Reads only.
+    Pose or a render) keys a channel and the channel still shows that action's value at the
+    scene frame: that value is the action's, so the one remembered in :data:`FILE_POSE`
+    counts (the current one if nothing is remembered). A keyed channel whose value differs
+    from the action's in any index (judged per channel, so a quaternion is never mixed) was
+    set by hand after the action played (the owner turning the tail while Preview Pose's
+    action is assigned, #90): the current value counts. Reads only.
     """
     data = armature.animation_data
-    keyed = keyed_channels(data.action) if data is not None else set()
+    keyed = _keyed_curves(data.action) if data is not None else {}
+    times = _scene_times(armature) if keyed else set()
     stored = armature.get(FILE_POSE)
     stored = stored.to_dict() if hasattr(stored, "to_dict") else {}
     pose = {}
@@ -366,11 +390,34 @@ def file_pose(armature) -> dict:
             values = [float(v) for v in getattr(pose_bone, channel)]
             remembered = saved.get(channel)
             if remembered is not None and len(remembered) == len(values):
-                for index in range(len(values)):
-                    if (pose_bone.name, channel, index) in keyed:
+                curves = {index: keyed.get((pose_bone.name, channel, index))
+                          for index in range(len(values))}
+                curves = {index: fcurve for index, fcurve in curves.items() if fcurve}
+                if curves and not _hand_set(values, curves, times):
+                    for index in curves:
                         values[index] = float(remembered[index])
             channels[channel] = values
         pose[pose_bone.name] = channels
+    return pose
+
+
+def _hand_set(values, curves, times) -> bool:
+    """Whether a channel (all its array indices together, so a quaternion is never half the
+    action's) differs from its action's value in some keyed index at every one of ``times``
+    (none: never)."""
+    return bool(times) and not any(
+        all(abs(values[index] - fcurve.evaluate(time)) <=
+            HAND_EDIT_TOLERANCE * max(1.0, abs(values[index]))
+            for index, fcurve in curves.items())
+        for time in times)
+
+
+def remember_file_pose(armature) -> dict:
+    """Store the file's own pose (:func:`file_pose`) on the armature (:data:`FILE_POSE`)
+    without moving any bone, so a hand edit of a channel the assigned action keys is kept
+    once that action plays again (a frame change, or loading the file). Returns it."""
+    pose = file_pose(armature)
+    armature[FILE_POSE] = pose
     return pose
 
 
@@ -378,8 +425,7 @@ def restore_file_pose(armature) -> dict:
     """Put every pose channel back to the file's own pose (:func:`file_pose`) and remember
     it on the armature (:data:`FILE_POSE`), so the next action plays from it: channels the
     next action doesn't key show the file's pose, whatever played before."""
-    pose = file_pose(armature)
-    armature[FILE_POSE] = pose
+    pose = remember_file_pose(armature)
     for pose_bone in armature.pose.bones:
         for channel, values in pose[pose_bone.name].items():
             setattr(pose_bone, channel, values)

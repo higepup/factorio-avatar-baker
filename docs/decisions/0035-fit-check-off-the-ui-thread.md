@@ -1,4 +1,4 @@
-# 0033 Fit check off the UI thread: Render's in a background Blender, Check Fit in slices
+# 0035 Fit check off the UI thread: Render's in a background Blender, Check Fit in slices
 Status: accepted
 Context: #89. Render ran `render.fit.check` on the main thread (decision 0032): 25–29 s of
 frozen Blender on a ~150 MB avatar with 50 objects, at every Render start.

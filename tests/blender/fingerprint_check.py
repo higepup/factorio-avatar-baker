@@ -192,11 +192,19 @@ def main():
     tail.rotation_quaternion = Quaternion((1.0, 0.0, 0.0), 0.4)
     tail_posed = tokens()[0]
     assert changed(wagged, tail_posed) == set(units) - idle_units, "the file's tail pose"
-    # Preview Pose's action is still assigned: what it left on the channels it keys isn't the
-    # file's pose (the remembered one is).
+    # Preview Pose's action is still assigned: what it leaves on the channels it keys, also
+    # when played to another frame, isn't the file's pose (the remembered one is).
     assert rig.animation_data.action.get("fab_builtin") and rig.get(FILE_POSE) is not None
-    rig.pose.bones["mixamorig:Spine"].rotation_quaternion = Quaternion((0.0, 1.0, 0.0), 0.3)
+    scene.frame_set(scene.frame_current + 1)
     assert changed(tail_posed, tokens()[0]) == set(), "a keyed channel's leftover value"
+    # A hand edit of such a channel is the file's pose (#90): the animations whose action
+    # leaves it unkeyed (the tail action) re-render. Put back, nothing changed.
+    spine = rig.pose.bones["mixamorig:Spine"]
+    played = tuple(spine.rotation_quaternion)
+    spine.rotation_quaternion = Quaternion((0.0, 1.0, 0.0), 0.3)
+    assert changed(tail_posed, tokens()[0]) == idle_units, "a hand edit of a keyed channel"
+    spine.rotation_quaternion = played
+    assert changed(tail_posed, tokens()[0]) == set(), "the hand edit undone"
     keyed = tail_posed
 
     # --- gun hold: only the gun animations ------------------------------------------------------
@@ -223,6 +231,26 @@ def main():
     image.save()
     textured = tokens()[0]
     assert changed(keyed, textured) == set(units), "texture file"
+
+    # --- the texture path's spelling (Windows saves "//a/b.png" as "//a\b.png") ---------------
+    image.filepath = "//skin.png"
+    spelled = tokens()[0]
+    image.filepath = "//./skin.png"
+    assert tokens()[0] == spelled, "'//./' changed the tokens"
+    real_abspath = bpy.path.abspath
+    # Linux reads a backslash as part of the name; resolve it the way Windows does, so only
+    # the hashed path string differs, not the file found.
+    bpy.path.abspath = lambda path, **kw: real_abspath(path.replace("\\", "/"), **kw)
+    try:
+        image.filepath = "//.\\skin.png"
+        assert tokens()[0] == spelled, "a backslash changed the tokens"
+    finally:
+        bpy.path.abspath = real_abspath
+    image.filepath = "//other.png"
+    assert changed(spelled, tokens()[0]) == set(units), "another texture file"
+    image.filepath = "//skin.png"
+    image.reload()
+    textured = tokens()[0]
     material = bpy.data.materials["Skin"]
     material.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.123
     rough = tokens()[0]
