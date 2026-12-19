@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The sidebar tab "Factorio" (3D view, N panel). Only Blender imports this module.
 
-One parent panel with a sub-panel per step: Avatar (working copy, textures, bones),
-Outfits (Save/Load per tier), Animations (built-in poses, clip import, the clip per
-animation), Preview, and Render (mod names, output folder, render buttons, progress).
+One parent panel with a sub-panel per step: Avatar (import hints, textures, armature,
+Map Bones, digitigrade warning), Bones (the required bones, green found / red missing, a
+dropdown each; Optional Bones below, closed), Outfits (Save/Load per tier), Animations
+(built-in poses, clip import, the clip per animation), Preview, and Render (mod names,
+output folder, render buttons, progress).
 Buttons call the rig and motion operators and the panel's own (``ui/operators.py``);
 nothing is done here but drawing.
 """
@@ -15,8 +17,11 @@ from ..motion.poses import ACTION_ANIMATIONS
 from ..motion.props import SCENE_ACTIONS
 from ..output.mod import ModError
 from ..render import look
-from ..rig.bone_map import SCENE_ARMATURE, missing_required
+from ..render.scene import armature_of
+from ..rig import detect
+from ..rig.bone_map import SCENE_ARMATURE, missing_required, read_map, valid_map
 from ..rig.working_copy import copy_of
+from . import mapping
 from . import render as render_ui
 from .props import SCENE_OUTPUT, SCENE_PREVIEW
 
@@ -50,6 +55,30 @@ class FACTORIO_AVATAR_BAKER_PT_main(_Panel, bpy.types.Panel):
         layout.operator(f"{OPS}.make_factorio_copy", icon="DUPLICATE")
 
 
+def _operator_exists(idname):
+    category, name = idname.split(".")
+    try:
+        getattr(getattr(bpy.ops, category), name).get_rna_type()
+    except (AttributeError, KeyError):
+        return False
+    return True
+
+
+#: (armature data name, bone count, valid map) → digitigrade sides; the last one only, so a
+#: redraw doesn't walk the skeleton again.
+_digitigrade_cache = {}
+
+
+def digitigrade_sides(armature):
+    """``detect.digitigrade_legs`` for the stored map (valid entries), cached per map."""
+    stored = valid_map(armature)
+    key = (armature.data.name, len(armature.data.bones), tuple(stored.items()))
+    if key not in _digitigrade_cache:
+        _digitigrade_cache.clear()
+        _digitigrade_cache[key] = detect.digitigrade_legs(armature, stored)
+    return _digitigrade_cache[key]
+
+
 class FACTORIO_AVATAR_BAKER_PT_avatar(_Panel, bpy.types.Panel):
     bl_idname = "FACTORIO_AVATAR_BAKER_PT_avatar"
     bl_parent_id = FACTORIO_AVATAR_BAKER_PT_main.bl_idname
@@ -58,16 +87,83 @@ class FACTORIO_AVATAR_BAKER_PT_avatar(_Panel, bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         scene = context.scene
+        if not any(obj.type == "ARMATURE" for obj in scene.objects):
+            # Nothing imported yet: say which add-on opens VRM / PMX files.
+            for importer in mapping.importer_hints(_operator_exists):
+                row = layout.row(align=True)
+                row.label(text=f"{importer.files} files: install {importer.addon}", icon="INFO")
+                row.operator("wm.url_open", text="", icon="URL").url = importer.url
         layout.operator(f"{OPS}.find_textures", icon="TEXTURE")
         layout.prop(scene, SCENE_ARMATURE, text="Armature")
         layout.operator(f"{OPS}.map_bones", icon="ARMATURE_DATA")
-        armature = getattr(scene, SCENE_ARMATURE)
-        if armature is not None:
-            missing = missing_required(armature)
-            if missing:
-                layout.label(text=f"Missing: {', '.join(missing)}", icon="ERROR")
-            else:
-                layout.label(text="All required bones mapped", icon="CHECKMARK")
+        armature = armature_of(scene)
+        if armature is None:
+            return
+        missing = missing_required(armature)
+        if missing:
+            box = layout.box()
+            box.alert = True
+            box.label(text=f"{len(missing)} required bone(s) missing: fix them below",
+                      icon="ERROR")
+            box.label(text="Render stays off until they are mapped")
+        else:
+            layout.label(text="All required bones mapped", icon="CHECKMARK")
+        sides = digitigrade_sides(armature)
+        if sides:
+            box = layout.box()
+            box.label(text=f"Digitigrade legs ({', '.join(sides)})", icon="ERROR")
+            box.label(text="Mapping still works; results may need tweaks")
+
+
+#: Row icons: bone colour sets 03 (green) and 01 (red).
+ICONS = {mapping.FOUND: "COLORSET_03_VEC", mapping.MISSING: "COLORSET_01_VEC",
+         mapping.UNMAPPED: "BLANK1"}
+
+
+def draw_rows(layout, rows):
+    column = layout.column(align=True)
+    for row_data in rows:
+        row = column.row(align=True)
+        row.alert = row_data.state == mapping.MISSING
+        split = row.split(factor=0.45, align=True)
+        split.label(text=row_data.label, icon=ICONS[row_data.state])
+        if row_data.stale:
+            text = f"{row_data.stored} (not in armature)"
+        else:
+            text = row_data.stored or "(none)"
+        op = split.operator(f"{OPS}.set_bone", text=text, icon="BONE_DATA")
+        op.humanoid_bone = row_data.bone
+
+
+class FACTORIO_AVATAR_BAKER_PT_bones(_Panel, bpy.types.Panel):
+    bl_idname = "FACTORIO_AVATAR_BAKER_PT_bones"
+    bl_parent_id = FACTORIO_AVATAR_BAKER_PT_main.bl_idname
+    bl_label = "Bones"
+
+    def draw(self, context):
+        layout = self.layout
+        armature = armature_of(context.scene)
+        if armature is None:
+            layout.label(text="Press Map Bones first", icon="INFO")
+            return
+        names = armature.data.bones.keys()
+        draw_rows(layout, mapping.required_rows(read_map(armature), names))
+
+
+class FACTORIO_AVATAR_BAKER_PT_optional_bones(_Panel, bpy.types.Panel):
+    bl_idname = "FACTORIO_AVATAR_BAKER_PT_optional_bones"
+    bl_parent_id = FACTORIO_AVATAR_BAKER_PT_bones.bl_idname
+    bl_label = "Optional Bones"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        armature = armature_of(context.scene)
+        if armature is None:
+            return
+        layout.label(text="Not needed; they improve the result")
+        names = armature.data.bones.keys()
+        draw_rows(layout, mapping.optional_rows(read_map(armature), names))
 
 
 class FACTORIO_AVATAR_BAKER_PT_outfits(_Panel, bpy.types.Panel):
@@ -169,6 +265,8 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
 _CLASSES = (
     FACTORIO_AVATAR_BAKER_PT_main,
     FACTORIO_AVATAR_BAKER_PT_avatar,
+    FACTORIO_AVATAR_BAKER_PT_bones,
+    FACTORIO_AVATAR_BAKER_PT_optional_bones,
     FACTORIO_AVATAR_BAKER_PT_outfits,
     FACTORIO_AVATAR_BAKER_PT_animations,
     FACTORIO_AVATAR_BAKER_PT_preview,

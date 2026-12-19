@@ -1,25 +1,97 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Operators of the panel that no other area has: outfit Save/Load per tier, Preview Pose,
-and Render / Stop / Write Mod. The panel's other buttons are the rig and motion operators.
-Only Blender imports this module (it needs bpy)."""
+"""Operators of the panel that no other area has: the bone fix per humanoid bone, outfit
+Save/Load per tier, Preview Pose, and Render / Stop / Write Mod. The panel's other buttons
+are the rig and motion operators. Only Blender imports this module (it needs bpy)."""
 
 from pathlib import Path
 
 import bpy
 
+from ..contract import humanoid
 from ..contract.animations import TIERS, animation, tier
 from ..motion.actions import PoseError
 from ..output.mod import ModError
 from ..render import look
 from ..render import scene as render_scene
 from ..render.passes import PassError
-from ..rig.bone_map import missing_required
+from ..rig.bone_map import missing_required, read_map, write_map
 from ..rig.working_copy import copy_of
+from . import mapping
 from . import render as render_ui
 from .preview import clamp_frame, direction_for, facing_heading, preview_range
 from .props import SCENE_OUTPUT, SCENE_PREVIEW, animation_of
 
 _TIER_ITEMS = [(t.id, t.label, f"The {t.label} tier") for t in TIERS]
+
+
+# --- bone map fixes -------------------------------------------------------------------------
+
+#: The "(none)" entry of the bone dropdown. Enum identifiers can't be empty, so a reserved
+#: name is used; an armature bone of this exact name isn't offered.
+UNMAPPED = "__unmapped__"
+
+#: Dynamic enum items must stay referenced from Python, or Blender shows garbage labels.
+_bone_items_cache = []
+
+
+def _bone_items(_self, context):
+    armature = render_scene.armature_of(context.scene) if context is not None else None
+    names = [bone.name for bone in armature.data.bones] if armature is not None else []
+    items = [(UNMAPPED, "(none)", "Leave this humanoid bone unmapped", "X", 0)]
+    items += [(name, name, f"Map to the armature bone {name}", "BONE_DATA", index + 1)
+              for index, name in enumerate(names) if name != UNMAPPED]
+    _bone_items_cache[:] = items
+    return _bone_items_cache
+
+
+class FACTORIO_AVATAR_BAKER_OT_set_bone(bpy.types.Operator):
+    """Pick the armature bone for this humanoid bone (a bone used by another humanoid bone
+    moves here). Map Bones again replaces every fix"""
+
+    bl_idname = "factorio_avatar_baker.set_bone"
+    bl_label = "Set Bone"
+    bl_options = {"REGISTER", "UNDO"}
+    bl_property = "armature_bone"
+
+    humanoid_bone: bpy.props.EnumProperty(
+        name="Humanoid Bone",
+        items=[(bone, mapping.bone_label(bone), f"The humanoid bone {bone}")
+               for bone in humanoid.BONES],
+        options={"SKIP_SAVE"},
+    )
+    armature_bone: bpy.props.EnumProperty(
+        name="Armature Bone", items=_bone_items, options={"SKIP_SAVE"}
+    )
+
+    @classmethod
+    def poll(cls, context):
+        if render_scene.armature_of(context.scene) is None:
+            cls.poll_message_set("Map Bones first: no armature picked")
+            return False
+        return True
+
+    def invoke(self, context, event):
+        context.window_manager.invoke_search_popup(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        armature = render_scene.armature_of(context.scene)
+        bone = self.humanoid_bone
+        name = "" if self.armature_bone == UNMAPPED else self.armature_bone
+        stored, taken_from = mapping.assign(read_map(armature), bone, name)
+        write_map(armature, stored)
+        label = mapping.bone_label(bone)
+        if not name:
+            self.report({"INFO"}, f"{label}: unmapped")
+        elif taken_from:
+            self.report({"INFO"}, f"{label}: {name} (moved from "
+                                  f"{mapping.bone_label(taken_from).lower()})")
+        else:
+            self.report({"INFO"}, f"{label}: {name}")
+        missing = missing_required(armature)
+        if missing:
+            self.report({"WARNING"}, f"Still missing: {', '.join(missing)}")
+        return {"FINISHED"}
 
 
 class FACTORIO_AVATAR_BAKER_OT_save_outfit(bpy.types.Operator):
@@ -215,6 +287,19 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         default=ALL_TIERS,
     )
 
+    @classmethod
+    def poll(cls, context):
+        """Greyed until an armature is picked and every required bone is mapped."""
+        armature = render_scene.armature_of(context.scene)
+        if armature is None:
+            cls.poll_message_set("Map Bones first: no armature picked")
+            return False
+        missing = missing_required(armature)
+        if missing:
+            cls.poll_message_set(f"Map every required bone first; missing: {', '.join(missing)}")
+            return False
+        return True
+
     def execute(self, context):
         from ..render import workers
 
@@ -313,6 +398,7 @@ class FACTORIO_AVATAR_BAKER_OT_write_mod(bpy.types.Operator):
 
 
 _CLASSES = (
+    FACTORIO_AVATAR_BAKER_OT_set_bone,
     FACTORIO_AVATAR_BAKER_OT_save_outfit,
     FACTORIO_AVATAR_BAKER_OT_load_outfit,
     FACTORIO_AVATAR_BAKER_OT_preview_pose,

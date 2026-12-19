@@ -108,11 +108,13 @@ output/
   export.py            frames → sheets → mod folder in one call (done, mod.md)
 ui/
   panel.py             sidebar tab "Factorio": draws the rig/motion/ui operators (done, ui.md)
-  operators.py         save_outfit, load_outfit, preview_pose (decision 0021); render,
-                       stop_render, write_mod (decision 0024)
+  operators.py         set_bone (decision 0025); save_outfit, load_outfit, preview_pose
+                       (decision 0021); render, stop_render, write_mod (decision 0024)
   props.py             Scene.factorio_avatar_baker_preview (tier, animation, facing, frame),
                        Scene.factorio_avatar_baker_output (mod names, output folder, workers)
   preview.py           timeline range for a clip, facing → direction; no bpy
+  mapping.py           bone list rows (found/missing/unmapped), a bone fix, import add-on
+                       hints; no bpy
   render.py            mod names from the character name, the render session (poll, pack
                        in a thread); no bpy
 tests/                 pytest without Blender (conftest loads the root as the package)

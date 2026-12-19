@@ -239,11 +239,12 @@ random names, facing -Y/+Y/Y-up, T/A-pose, digitigrade, no fingers/shoulders/nec
 extras: root, IK, end bones, twist leaf, breasts, skirt, tail, hair), and
 `tests/blender/topology_check.py` (the same skeletons as real armatures through Map Bones).
 
-Not handled (needs a fix in the mapping UI): twist bones inside a chain with unknown names
+Not handled (the user fixes these in the panel's bone list,
+[ui.md](ui.md#bone-mapping-decision-0025)): twist bones inside a chain with unknown names
 (they shift arm/leg parts), palms not facing down (thumb pick), on rigs without fingers wings or
 hair pairs that reach farther than the arms, a toe end bone mapped as toes.
 
-## Detection order (4 planned)
+## Detection order
 
 1. **VRM add-on data:** [above](#vrm-add-on-humanoid-data-built) (built). Trusted when it maps
    the required bones, or at least as many as the names do.
@@ -251,7 +252,8 @@ hair pairs that reach farther than the arms, a toe end bone mapped as toes.
 3. **Topology fallback:** [above](#topology-fallback-built) (built). `armature_map` uses it
    (source `detect.TOPOLOGY` = `"topology"`) only when 1–2 miss a required bone and it
    scores better (required, then all bones). Never mixed with names.
-4. **Show the result**, let the user fix it, store it on the armature.
+4. **Show the result**, let the user fix it, store it on the armature (built: the panel's
+   bone list and `set_bone`, [ui.md](ui.md#bone-mapping-decision-0025)).
 
 Reusable sources (GPL-compatible, keep attribution): CATS plugin bone tables (MIT, checked; credited in `NOTICE`),
 its GPL fork by Team Neoneko, the VRM add-on (MIT/GPL), the Retarget extension (Expy Kit fork,
