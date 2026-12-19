@@ -12,6 +12,7 @@ from ..motion.actions import PoseError
 from ..output.mod import ModError
 from ..render import look
 from ..render import scene as render_scene
+from ..render.fingerprint import unit_sources
 from ..render.passes import PassError
 from ..rig.bone_map import missing_required
 from ..rig.working_copy import copy_of
@@ -203,7 +204,7 @@ def _output(context):
 
 class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
     """Render the avatar's sprites in background Blenders, then pack the sheets and write the
-    mod folder. Frames already rendered from the same saved file are kept"""
+    mod folder. Frames already rendered from the same avatar, outfit and action are kept"""
 
     bl_idname = "factorio_avatar_baker.render"
     bl_label = "Render"
@@ -239,14 +240,15 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
             self.report({"ERROR"}, f"Map the bones first; missing: {', '.join(missing)}")
             return {"CANCELLED"}
 
-        # The children render the saved file. Save only when needed: an unchanged file keeps
-        # its source token, so frames already rendered are kept (resume).
+        # The children render the saved file: save it when it has changes. The stamps key on
+        # a content hash of what the frames show (decision 0025), not on the file, so a save
+        # that changes nothing visible (names, Preview Pose) keeps the frames rendered.
         built = render_scene.CAMERA in render_scene.own_objects(scene)
         if file_changed() or not built:
             render_scene.build(scene, armature)
             bpy.ops.wm.save_mainfile()
         blend = bpy.data.filepath
-        source = workers.source_token(blend, workers.external_files())
+        source = unit_sources(scene)
         tiers = None if self.tier == ALL_TIERS else [self.tier]
         units = workers.select_units(tiers=tiers)
         label = "Everything" if tiers is None else tier(self.tier).label

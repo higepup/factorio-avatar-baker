@@ -54,8 +54,8 @@ def main():
     passes_check = load("fab_passes_check", HERE / "passes_check.py")
     from factorio_avatar_baker.contract.animations import animation
     from factorio_avatar_baker.output.png import read_png_size
+    from factorio_avatar_baker.render import fingerprint, workers
     from factorio_avatar_baker.render import scene as render_scene
-    from factorio_avatar_baker.render import workers
 
     package.register()
     folder = Path(os.environ.get("FAB_TEST_DIR") or tempfile.mkdtemp(prefix="fab_workers_"))
@@ -67,16 +67,9 @@ def main():
     passes_check.add_body(rig)
     assert bpy.ops.factorio_avatar_baker.map_bones() == {"FINISHED"}
     render_scene.build(scene)
-    texture = bpy.data.images.new("ExternalTexture", 4, 4)
-    texture.filepath_raw = str(folder / "external.png")
-    texture.file_format = "PNG"
-    texture.save()
-    texture.use_fake_user = True
     blend = str(folder / "work.blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend)
-    files = workers.external_files()
-    assert os.path.normpath(str(folder / "external.png")) in files, files
-    source = workers.source_token(blend, files)
+    source = fingerprint.unit_sources(scene)
     command = child_command(blend)
 
     frames = folder / "frames"

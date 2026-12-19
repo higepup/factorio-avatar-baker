@@ -11,8 +11,9 @@ tier then resumes: two child Blenders (workers_child.py) render only the hover f
 Checks: the file isn't saved again (unchanged), the render follows the timer to the mod
 folder, every sheet passes ``check_sheets``, a second Render is refused while busy, Stop
 stops, and rendering the tier again (some frames deleted) leaves info.json's version and
-every Lua file byte-identical. Write Mod after a title change keeps them too. Last, a
-changed file is saved before the render and its frames start over (stopped at once).
+every Lua file byte-identical. Write Mod after a title change keeps them too. A file with
+unsaved changes that change nothing visible is saved and keeps its frames; a visible change
+(a material) makes them start over (stopped at once).
 
 Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/render_panel_check.py
 (or with a Python that has the ``bpy`` module). tests/test_blender.py runs it under pytest.
@@ -64,8 +65,8 @@ def main():
     from factorio_avatar_baker.contract.animations import animation, tier
     from factorio_avatar_baker.output import mod, sheets
     from factorio_avatar_baker.output.png import encode_png
+    from factorio_avatar_baker.render import fingerprint, workers
     from factorio_avatar_baker.render import scene as render_scene
-    from factorio_avatar_baker.render import workers
     from factorio_avatar_baker.ui import operators
     from factorio_avatar_baker.ui import render as render_ui
     from factorio_avatar_baker.ui.props import SCENE_OUTPUT
@@ -103,7 +104,7 @@ def main():
 
     # An earlier render of this file: every mech frame but the hover ones.
     frame_dir = render_ui.frames_dir(blend)
-    source = workers.source_token(blend, workers.external_files())
+    source = fingerprint.unit_sources(scene)
     earlier = [u for u in workers.select_units(tiers=["mech"]) if u.animation != HOVER]
     workers.apply_stamps(frame_dir, earlier, "CYCLES", source)
     blanks = {}
@@ -190,12 +191,24 @@ def main():
     assert lua() == first_lua
     assert not workers.render_running(frame_dir)
 
-    # --- a changed file is saved first; its new token discards the tier's frames ---------------
+    # --- a file with unsaved changes is saved first; nothing visible changed: frames kept -----
     changed[0] = True
     other = earlier[0]
     assert not other.missing(frame_dir)
+    total = sum(u.frames() for u in workers.select_units(tiers=["mech"]))
     assert bpy.ops.factorio_avatar_baker.render(tier="mech") == {"FINISHED"}
     assert os.stat(blend).st_mtime_ns != mtime, "a changed file was not saved"
+    session = render_ui.current
+    assert session.job.job["frames_done_at_start"] == total, "a plain save discarded frames"
+    session = follow(render_ui, operators)
+    assert session.phase == render_ui.DONE, session.status()
+
+    # --- a visible change (the body's colour) discards the tier's frames ------------------------
+    material = bpy.data.materials.new("Paint")
+    material.diffuse_color = (0.9, 0.1, 0.1, 1.0)
+    body = next(o for o in scene.objects if o.type == "MESH" and "fab_own" not in o)
+    body.data.materials.append(material)
+    assert bpy.ops.factorio_avatar_baker.render(tier="mech") == {"FINISHED"}
     session = render_ui.current
     assert session.job.job["frames_done_at_start"] == 0, "stale frames kept"
     session.job.stop(kill=True)

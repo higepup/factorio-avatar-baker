@@ -1,0 +1,79 @@
+# Source token: what a frame's stamp hashes
+
+`render/fingerprint.py` (needs bpy). The stamp of a unit ([workers.md](workers.md#stamps-stale-frames))
+keys on a source token. `unit_sources(scene)` returns `source(unit) -> str`: a content hash
+of what that unit's frames show, so a save that changes nothing visible keeps the frames.
+Why this way: [decision 0025](decisions/0025-content-source-token.md).
+
+## Three parts
+
+| Part | Hashes | A change re-renders |
+|---|---|---|
+| shared | every ID reachable from the render scene, plus the files it reads | every unit |
+| tier | what the outfit objects look like under the tier's look (`tier_part`) | that tier |
+| animation | the action `action_for` plays for (tier, animation) | that animation |
+
+`source(unit)` = sha256 of `FINGERPRINT_VERSION`, the three parts (32 hex digits).
+
+**Shared.** A `Walker` starts at the scene and hashes each reached ID once, generically: every
+RNA property of the ID and of the structs it owns (arrays, enums, nested structs,
+collections). A pointer to another ID queues that ID (so only what the scene reaches counts:
+an imported clip nobody picked, another scene, brushes don't); a struct of another ID or one
+seen before is written as its path; embedded IDs (material node trees, the master collection)
+are walked in place. Plain custom properties count; property groups (add-on storage) don't.
+Bulk data is read with `foreach_get`: mesh, curves and point-cloud attributes (but not the
+editor-only `.select*` / `.hide*` ones), face offsets, vertex-group weights, shape-key points,
+F-curve keys. Images: the packed bytes, else size and mtime of the file (missing counts);
+linked libraries: their file's size and mtime. Not the path, so moving the project folder
+keeps the frames.
+
+**Tier.** Per outfit object (`look.outfit_objects`): shown or not and each shape-key value,
+as `look.apply` would leave them for the tier (its look, else No armor's). With no look
+saved at all, the objects as they are: `hide_render` and current values. So saving a look
+equal to what is there changes nothing.
+
+**Animation.** The user's pick for the animation, else the built-in action; walked like the
+shared part. A built-in action not made yet hashes as "not made yet" (the child makes it):
+making it (Preview Pose, Make Built-in Poses) re-renders that animation once.
+
+## Left out (set by the render, or not in the image)
+
+- the armature's action and animation-data slot; its playback settings, NLA and drivers count
+  (no animation data = the defaults it gets);
+- on the armature's pose bones, the transform channels any of the render's actions keys
+  (per array index); other channels count;
+- the armature's heading: its location and rotation are replaced by its world matrix turned
+  back to north (rounded to 5 decimals). The render turns it about world Z to each direction,
+  so Preview Pose's facing changes nothing;
+- `hide_viewport` / `hide_render` of outfit objects and props, shape-key values (tier part);
+- the scene's frame, frame range, preview range, tool settings, cursor, keying sets, its
+  `factorio_avatar_baker_output`, `_preview` and `_actions` (`SCENE_SETTINGS`), the outfit
+  store `fab_outfits`;
+- RNA bookkeeping and derived values: use counts, `session_uid`, selection (`select*`),
+  world/local/basis matrices, bounds, dimensions, evaluated pose matrices, mesh element
+  collections and normals (hashed in bulk instead), image buffer state (`pixels`, `size`,
+  `has_data`, ...), node-editor layout (location, width, collapsed), render output path.
+
+The lists are `SKIP`, `SKIP_PREFIXES` and `SKIP_BY_TYPE`. A property that only the viewport
+uses but isn't listed costs a re-render when changed, never a stale frame; a property the
+render sets that isn't listed would make every Render start over, which the headless check
+catches. Bump `FINGERPRINT_VERSION` when the walk changes.
+
+## Cost
+
+Run by the Render button after saving, before the children start. The test rig takes about
+0.3 s; with an extra 100 k-vertex mesh, two vertex groups and 50 shape keys, 0.7 s (bpy 4.5).
+The checks below pass with `bpy` 4.5 and 5.1.
+
+## Checks
+
+`tests/blender/fingerprint_check.py`: the same token after recomputing, Ctrl+S, reopening,
+Preview Pose (two tiers, a facing), and name/title/worker changes; new tokens for exactly
+the affected units after a shape key's points, a shape-key value with no look, a saved
+outfit (its tier only), a look's value, a picked action and one of its keys (that animation
+only), a re-saved texture file, a material value and the bone map.
+`tests/blender/render_panel_check.py`: Render on a file with unsaved but invisible changes
+saves it and keeps every frame; a material change discards them.
+
+*Unverified (needs-local):* tokens staying equal across save and reopen with real avatars
+(VRM add-on data, many materials, linked libraries); the time it takes on them.
