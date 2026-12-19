@@ -149,14 +149,16 @@ def main():
         "factorio_avatar_baker.export_zip",
         "wm.url_open",  # VRM / PMX add-on hints: nothing imported yet
     }
+    from factorio_avatar_baker.motion import bundled
+    if bundled.available():  # the bundled clips' button (and its credit link)
+        expected.add("factorio_avatar_baker.use_bundled_clips")
     check(ops == expected, f"panel buttons {sorted(ops)}")
     drawn = {e[2] for e in draw_all(panel, bpy.context) if e[0] == "prop"}
     check(GUN_HOLD in drawn, "no gun hold choice in the Animations panel")
     hold = getattr(getattr(scene, SCENE_ACTIONS), GUN_HOLD)
     check(hold == "pistol", f"gun hold default {hold!r}")
 
-    # --- no bundled clips in the repo: the Animations panel says so ----------------------
-    from factorio_avatar_baker.motion import bundled
+    # --- no bundled clips in the build: the Animations panel says so ---------------------
     if not bundled.available():
         notes = [e[1] for e in draw_all(panel, bpy.context) if e[0] == "label"]
         check("This build has no bundled clips" in notes, "no note about bundled clips")
@@ -219,7 +221,9 @@ def main():
     check(run("factorio_avatar_baker.make_builtin_poses") == {"FINISHED"}, "built-in poses")
     ops = check_draw("mapped rig")
     check("factorio_avatar_baker.set_bone" in ops, "no bone rows after Map Bones")
-    check("wm.url_open" not in ops, "add-on hints with an armature in the scene")
+    # with an armature the add-on hints go; the bundled clips' credit link stays
+    check(("wm.url_open" in ops) == bundled.available(),
+          "add-on hints with an armature in the scene")
 
     # --- outfits -------------------------------------------------------------------------
     jacket.hide_set(True)
