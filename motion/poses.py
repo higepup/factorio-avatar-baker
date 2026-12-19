@@ -204,15 +204,42 @@ def _relaxed_arms(out=8.0, elbow=10.0):
     )
 
 
-def _gun_arms():
-    """One-handed pistol hold (design/features/animations.md): right forearm level and
-    forward (the gun sits in the right hand), left arm hanging relaxed."""
-    return pose(
-        rightUpperArm=dict(pitch=55, out=-8),
-        rightLowerArm=dict(pitch=35),
-        leftUpperArm=dict(out=8),
-        leftLowerArm=dict(pitch=10),
-    )
+#: How the built-in gun animations hold the gun (a panel choice; pistol is the default).
+PISTOL = "pistol"
+RIFLE = "rifle"
+HOLDS = (PISTOL, RIFLE)
+DEFAULT_HOLD = PISTOL
+
+_PISTOL_ARMS = pose(
+    rightUpperArm=dict(pitch=55, out=-8),
+    rightLowerArm=dict(pitch=35),
+    leftUpperArm=dict(out=8),
+    leftLowerArm=dict(pitch=10),
+)
+#: Two-handed hold, tuned on the headless test rig (tests/blender/rifle_hold_check.py):
+#: gun forward at chest height, left palm under the front of the barrel.
+RIFLE_ARMS = dict(
+    rightUpperArm=dict(pitch=25, out=-8, yaw=6),
+    rightLowerArm=dict(pitch=75, out=9, yaw=24),
+    rightHand=dict(out=16, yaw=-46),
+    leftUpperArm=dict(pitch=58, out=-4),
+    leftLowerArm=dict(pitch=32, yaw=-54),
+)
+_RIFLE_ARMS = pose(**RIFLE_ARMS)
+
+
+def _gun_arms(hold=PISTOL):
+    """The arms holding the gun (it sits in the right hand: ``render/scene.py``).
+
+    ``PISTOL`` (design/features/animations.md): one-handed, right forearm level and forward,
+    left arm hanging relaxed. ``RIFLE``: two-handed, gun forward at chest height, left hand
+    under the front of the barrel.
+    """
+    if hold == PISTOL:
+        return _PISTOL_ARMS
+    if hold == RIFLE:
+        return _RIFLE_ARMS
+    raise KeyError(f"unknown gun hold {hold!r}")
 
 
 def _breath(t, amount=1.0):
@@ -229,8 +256,8 @@ def idle(t):
     return merge(_stand(), _relaxed_arms(out=8 + math.sin(_TAU * t)), _breath(t))
 
 
-def idle_with_gun(t):
-    return merge(_stand(bend=4, out=4), _gun_arms(), _breath(t), pose(head=dict(pitch=-4)))
+def idle_with_gun(t, hold=PISTOL):
+    return merge(_stand(bend=4, out=4), _gun_arms(hold), _breath(t), pose(head=dict(pitch=-4)))
 
 
 def _run_legs(t):
@@ -264,10 +291,10 @@ def running(t):
     return merge(_run_legs(t), upper)
 
 
-def running_with_gun(t):
+def running_with_gun(t, hold=PISTOL):
     s = math.sin(_TAU * t)
     upper = pose(spine=dict(pitch=-5), chest=dict(yaw=3 * s), head=dict(pitch=3))
-    return merge(_run_legs(t), upper, _gun_arms())
+    return merge(_run_legs(t), upper, _gun_arms(hold))
 
 
 # Mining: both hands on the pickaxe, overhead swing, strike at the particle frame.
@@ -331,7 +358,7 @@ def _mining_segment(u):
     return blend(_MINE_WINDUP, _MINE_HIT, x * x)
 
 
-def hover(t=0.0):
+def hover(t=0.0, hold=PISTOL):
     """Mech flight: lifted, legs hanging, toes down, gun ready; a slight bob."""
     bob = 0.03 * math.sin(_TAU * t)
     legs = {
@@ -340,36 +367,42 @@ def hover(t=0.0):
     }
     return merge(
         pose(offset=(0.0, 0.0, HOVER_LIFT + bob), spine=dict(pitch=-3), **legs),
-        _gun_arms(),
+        _gun_arms(hold),
     )
 
 
-_CROUCH = merge(
-    pose(
-        offset=(0.0, 0.02, -0.16),
-        spine=dict(pitch=-15),
-        head=dict(pitch=10),
-        **_legs(50, -95, 45, out=5),
-    ),
-    _gun_arms(),
+_CROUCH = pose(
+    offset=(0.0, 0.02, -0.16),
+    spine=dict(pitch=-15),
+    head=dict(pitch=10),
+    **_legs(50, -95, 45, out=5),
 )
-_PUSH = merge(
-    pose(offset=(0.0, 0.0, 0.2), spine=dict(pitch=-4), **_legs(0, -4, -35, out=3)),
-    _gun_arms(),
-)
+_PUSH = pose(offset=(0.0, 0.0, 0.2), spine=dict(pitch=-4), **_legs(0, -4, -35, out=3))
+_TOUCH = pose(offset=(0.0, 0.0, 0.0), **_legs(5, -10, -10, out=4))
 
 
-def take_off(t):
-    return keyed(t, [(0.0, idle_with_gun(0.0)), (0.35, _CROUCH), (0.55, _PUSH), (1.0, hover(0.0))])
+def take_off(t, hold=PISTOL):
+    arms = _gun_arms(hold)
+    return keyed(t, [
+        (0.0, idle_with_gun(0.0, hold)),
+        (0.35, merge(_CROUCH, arms)),
+        (0.55, merge(_PUSH, arms)),
+        (1.0, hover(0.0, hold)),
+    ])
 
 
-def landing(t):
-    touch = merge(pose(offset=(0.0, 0.0, 0.0), **_legs(5, -10, -10, out=4)), _gun_arms())
-    return keyed(t, [(0.0, hover(0.0)), (0.35, touch), (0.6, _CROUCH), (1.0, idle_with_gun(0.0))])
+def landing(t, hold=PISTOL):
+    arms = _gun_arms(hold)
+    return keyed(t, [
+        (0.0, hover(0.0, hold)),
+        (0.35, merge(_TOUCH, arms)),
+        (0.6, merge(_CROUCH, arms)),
+        (1.0, idle_with_gun(0.0, hold)),
+    ])
 
 
-def idle_with_gun_in_air(t):
-    return hover(t)
+def idle_with_gun_in_air(t, hold=PISTOL):
+    return hover(t, hold)
 
 
 # --- built-in actions per contract animation ------------------------------------------
@@ -402,31 +435,48 @@ def _action_animations():
 ACTION_ANIMATIONS: tuple[str, ...] = _action_animations()
 
 
+#: Animations whose built-in pose holds the gun: they get one built-in action per hold.
+GUN_ANIMATIONS = frozenset(
+    name for name in ACTION_ANIMATIONS
+    for tier in contract.TIERS
+    if name in tier.animation_names and tier.animation(name).prop == contract.GUN
+)
+
+
 def _timing(anim):
     return anim.frames, anim.loop, anim.particle_frames
 
 
-def builtin_key(tier_id, animation_name):
-    """Which built-in action plays ``animation_name`` on ``tier_id``.
+def builtin_key(tier_id, animation_name, hold=PISTOL):
+    """Which built-in action plays ``animation_name`` on ``tier_id`` with the gun ``hold``.
 
     The animation's name, unless an earlier tier has the same animation with other timing
     (frames, loop, particle frames): then ``"<name>@<tier>"`` (mech mining hits twice).
+    A gun animation held as a rifle adds ``"+rifle"``; the pistol keys stay plain, so
+    actions made before the choice existed are still found.
     """
+    if hold not in HOLDS:
+        raise KeyError(f"unknown gun hold {hold!r}")
     name = SHARED.get(animation_name, animation_name)
     anim = contract.animation(tier_id, name)
     for tier in contract.TIERS:
         if name in tier.animation_names:
             first = tier.animation(name)
             break
-    return name if _timing(first) == _timing(anim) else f"{name}@{tier_id}"
+    key = name if _timing(first) == _timing(anim) else f"{name}@{tier_id}"
+    if hold != PISTOL and name in GUN_ANIMATIONS:
+        key = f"{key}+{hold}"
+    return key
 
 
 @dataclass(frozen=True)
 class Builtin:
-    """One built-in action: which contract animation it plays and how long it is."""
+    """One built-in action: which contract animation it plays, how long it is, and how its
+    arms hold the gun (only gun animations use ``hold``)."""
 
     key: str
     animation: contract.Animation
+    hold: str = PISTOL
 
     @property
     def name(self):
@@ -450,16 +500,27 @@ class Builtin:
     def pose(self, t):
         if self.name == "mining_with_tool":
             return mining(t, hit_phases(self.animation))
+        if self.name in GUN_ANIMATIONS:
+            return _POSES[self.name](t, self.hold)
         return _POSES[self.name](t)
 
 
-def builtins():
-    """``{key: Builtin}`` for every built-in action the contract needs, in contract order."""
+def builtins(hold=PISTOL):
+    """``{key: Builtin}``: the built-in action of every contract animation with the gun
+    ``hold``, in contract order (non-gun animations are the same for every hold)."""
     found = {}
     for tier in contract.TIERS:
         for anim in tier.animations:
-            key = builtin_key(tier.id, anim.name)
+            key = builtin_key(tier.id, anim.name, hold)
             if key not in found:
                 name = SHARED.get(anim.name, anim.name)
-                found[key] = Builtin(key, contract.animation(tier.id, name))
+                found[key] = Builtin(key, contract.animation(tier.id, name), hold)
+    return found
+
+
+def all_builtins():
+    """``{key: Builtin}`` over every hold: each key once."""
+    found = {}
+    for hold in HOLDS:
+        found.update((k, b) for k, b in builtins(hold).items() if k not in found)
     return found

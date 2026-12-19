@@ -3,7 +3,8 @@
 `motion/poses.py` (no bpy), `motion/actions.py`, `motion/retarget.py`, `motion/props.py`,
 `motion/operators.py`. Intent: `design/features/animations.md`. Approach:
 [decision 0013](decisions/0013-builtin-poses-and-action-setting.md) (poses),
-[0006](decisions/0006-world-space-retarget.md) and [0017](decisions/0017-clip-import.md) (clips).
+[0006](decisions/0006-world-space-retarget.md) and [0017](decisions/0017-clip-import.md) (clips),
+[0031](decisions/0031-gun-hold-builtin-actions.md) (gun hold).
 Sampling: [contract.md](contract.md) (`motion/sample.py`).
 
 ## Poses in humanoid terms (`poses.py`)
@@ -23,7 +24,7 @@ Sampling: [contract.md](contract.md) (`motion/sample.py`).
 | Built-in | Loop | What it does |
 |---|---|---|
 | `idle` | yes | soft knees, arms hanging slightly out, breathing (chest, head, hips) |
-| `idle_with_gun` | yes | one-handed pistol hold (design): right forearm level and forward (gun hand), left arm hanging relaxed, breathing |
+| `idle_with_gun` | yes | gun arms (see Gun hold), breathing |
 | `running` | yes | jog in place: left leg forward at t = 0.25, arms against legs, hips bob twice per loop |
 | `running_with_gun` | yes | `running` legs + gun arms; also plays the flipped shadow |
 | `mining_with_tool` | yes | two-handed overhead swing; hits exactly at the particle frames |
@@ -32,12 +33,32 @@ Sampling: [contract.md](contract.md) (`motion/sample.py`).
 | `landing` | once | hover → touch down → crouch → gun idle |
 | `idle_with_gun_in_air` | yes | hover: hips `HOVER_LIFT` = 0.6 leg lengths up, legs hanging, toes down, bob |
 
-- `builtin_key(tier, animation)`: the animation's name, or `<name>@<tier>` when an earlier
-  tier has the same animation with other frames/loop/particle frames. The flipped shadow
-  maps to `running_with_gun` (`SHARED`).
-- `builtins()` → `{key: Builtin}`. A `Builtin`'s range is `(1, 1 + frames)` for a loop (end
+- `builtin_key(tier, animation, hold=PISTOL)`: the animation's name, or `<name>@<tier>` when
+  an earlier tier has the same animation with other frames/loop/particle frames; a gun
+  animation with the rifle hold adds `+rifle`. The flipped shadow maps to
+  `running_with_gun` (`SHARED`).
+- `builtins(hold=PISTOL)` → `{key: Builtin}` for one hold; `all_builtins()` over both. A `Builtin`'s range is `(1, 1 + frames)` for a loop (end
   = start pose) and `(1, frames)` once; one key per whole frame, so
   `animation_sample_times` lands on keys. Mining hit phase = `(particle frame − 1) / frames`.
+
+## Gun hold
+
+`GUN_ANIMATIONS`: the animations whose contract prop is the gun (`idle_with_gun`,
+`running_with_gun` and its flipped shadow, `take_off`, `landing`, `idle_with_gun_in_air`).
+Their arms come from `_gun_arms(hold)`, merged onto the legs and body of each pose:
+
+| Hold | Arms |
+|---|---|
+| `pistol` (default, design) | one-handed: right upper arm pitched 55°, forearm level and forward (gun hand); left arm hanging relaxed |
+| `rifle` | two-handed (`RIFLE_ARMS`): right forearm forward and in, hand turned so the gun points forward at chest height; left arm reaching forward, palm under the front of the barrel |
+
+The angles of `RIFLE_ARMS` were tuned on the headless test rig (a 1.7 m Mixamo-named T-pose
+rig) so the left palm lands under the gun prop's barrel (`render/scene.py`); the hands keep
+that relation whatever the body does (both arms hang off the chest). The choice is
+`gun_hold` on `Scene.factorio_avatar_baker_actions`, read with `actions.gun_hold(scene)`.
+Each hold has its own built-in actions (pistol: plain keys, so older files keep theirs), so
+switching re-renders only the gun animations ([fingerprint.md](fingerprint.md)). A picked
+clip plays as it is whatever the hold (a Mixamo rifle clip goes through Import Clips).
 
 ## Pose → action (`actions.py`, Blender only)
 
@@ -67,7 +88,8 @@ required bone is missing) and the rest pose:
 - The action: name `FAB <key> (<armature>)`, custom properties `fab_builtin` (key) and
   `fab_armature` (armature data name) for lookup, fake user, manual frame range, cyclic flag
   for loops. Not assigned; `assign_action(armature, action)` assigns and picks a slot.
-- `make_builtin_actions(armature)` (re)makes all; old ones are removed, not duplicated.
+- `make_builtin_actions(armature, hold=PISTOL)` (re)makes all of one hold; old ones are
+  removed, not duplicated. The other hold's gun actions are left alone.
 
 ## Clips → actions (`retarget.py`)
 
@@ -126,11 +148,11 @@ larger) and from a rig with unknown names (topology map): same results.
 in `poses.ACTION_ANIMATIONS` (idle, idle_with_gun, running, running_with_gun,
 mining_with_tool, take_off, landing, idle_with_gun_in_air). Empty = built-in. One setting
 per animation name for all tiers; the flipped shadow follows `running_with_gun`.
-`action_for(scene, armature, tier, animation)` → the pick, else the built-in (made if
-missing). Read by attribute (5.0+ hides registered properties from `id["…"]`).
+`action_for(scene, armature, tier, animation)` → the pick, else the built-in for the scene's
+gun hold (made if missing). The group also holds `gun_hold` (`pistol` | `rifle`). Read by attribute (5.0+ hides registered properties from `id["…"]`).
 
 Operator `factorio_avatar_baker.make_builtin_poses`: makes every built-in action for the
-scene's armature (`Scene.factorio_avatar_baker_armature`). The panel shows one dropdown per
+scene's armature (`Scene.factorio_avatar_baker_armature`) with the scene's gun hold. The panel shows one dropdown per
 setting and previews it with the timeline set to the action's range ([ui.md](ui.md)).
 
 ## The file's own pose
@@ -170,3 +192,8 @@ pose: the values saved for that action's channels count.
   ([0018](decisions/0018-topology-fallback.md)); a clip has no mapping UI, so a wrong shape
   map shows only in the result.
 - Gun and pickaxe placement in the hand is render's job (M1-12).
+- The rifle hold uses the same gun prop as the pistol (a short gun); the left hand is on
+  its barrel. On an avatar with other arm/shoulder proportions the left palm may miss the
+  barrel by a few centimetres (*unverified, needs-local*). Checked in
+  `tests/blender/rifle_hold_check.py`: rifle palm within 5 cm of the barrel box and ahead
+  of the right fist at every sample of every gun animation; pistol palm over 20 cm away.

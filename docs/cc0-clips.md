@@ -61,7 +61,8 @@ UAL1 `Idle_Loop`, `Pistol_Idle_Loop`, `Pistol_Aim_Neutral`, `Jog_Fwd_Loop`, `Jum
 
 - **Base run:** UAL1 `Jog_Fwd_Loop`.
 - **Gun hold:** one-handed pistol (`Pistol_Idle_Loop`, `Pistol_Aim_Neutral`). A two-handed rifle hold is a
-  separate, undecided issue.
+  built-in pose choice (`gun_hold`, [motion.md](motion.md#gun-hold)), not a bundled clip (UAL1/2 have no rifle
+  idle); Mixamo rifle clips go through Import Clips.
 - **Running with a gun** (both tiers): layered blend. Lower body and hips from `Jog_Fwd_Loop`, spine-up and arms
   from the pistol pose, via a bone-mask blend in the retarget step. The same pistol arms are layered onto
   mech take-off, landing and hover.
