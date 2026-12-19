@@ -108,13 +108,15 @@ output/
                        sheet size checker (sheets.md, decision 0011)
   png.py               minimal PNG read/write (zlib + numpy), no Pillow
   mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale,
-                       placeholder icon, version kept or bumped (done, mod.md); zip and
-                       install planned
-  export.py            frames → sheets → mod folder in one call (done, mod.md)
+                       placeholder icon, version kept or bumped (done, mod.md); install
+                       planned
+  export.py            frames → sheets → mod folder in one call; the written folder → a
+                       deterministic zip (done, mod.md, decision 0028)
 ui/
   panel.py             sidebar tab "Factorio": draws the rig/motion/ui operators (done, ui.md)
   operators.py         set_bone (decision 0025); save_outfit, load_outfit, preview_pose
-                       (decision 0021); render, stop_render, write_mod (decision 0024)
+                       (decision 0021); render, stop_render, write_mod (decision 0024);
+                       export_zip (decision 0028)
   props.py             Scene.factorio_avatar_baker_preview (tier, animation, facing, frame),
                        Scene.factorio_avatar_baker_output (mod names, output folder, workers)
   preview.py           timeline range for a clip, facing → direction; no bpy

@@ -257,7 +257,9 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
             row = column.row(align=True)
             row.label(text=t.label)
             row.operator(f"{OPS}.render", text="Render", icon="RENDER_STILL").tier = t.id
-        layout.operator(f"{OPS}.write_mod", icon="FILE_FOLDER")
+        row = layout.row(align=True)
+        row.operator(f"{OPS}.write_mod", icon="FILE_FOLDER")
+        row.operator(f"{OPS}.export_zip", icon="PACKAGE")
         if session is not None and session.message:
             layout.label(text=session.message, icon=_PHASE_ICONS.get(session.phase, "INFO"))
 
