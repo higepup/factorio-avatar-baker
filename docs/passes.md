@@ -13,7 +13,7 @@ the rest imports `bpy` inside functions.
 |---|---|
 | `render_frame(scene, frame_dir, tier, animation, direction, frame, engine_id="CYCLES")` | `setup`, `posed`, then `render_layer` for each of the animation's layers; returns `{layer: path}` |
 | `setup(scene, engine_id)` | Engine, material look (`toon.sync`, [toon.md](toon.md)), transparent film, 8-bit RGBA PNG, no file extension added, `Standard` view (no look, exposure 0, gamma 1, no curves), no dither, camera framed on `full_box()`. Idempotent; stays set |
-| `posed(scene, tier, animation, direction, frame)` | Context manager: look, prop, action, time, heading (below); the armature's transform is put back on exit |
+| `posed(scene, tier, animation, direction, frame)` | Context manager: look, prop, file's pose, action, time, heading (below); the armature's transform is put back on exit |
 | `render_layer(scene, layer, box, path, engine_id)` | Border = `box`, cropped to the border; renders to `<path>.tmp`, checks the size is exactly the box, then renames |
 | `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine` | Pure helpers, tested without Blender |
 
@@ -24,16 +24,22 @@ otherwise).
 
 1. `look.apply(scene, tier)`: the tier's outfit (else No armor's; nothing saved: unchanged).
 2. `scene.show_prop(scene, animation.prop)`.
-3. `action_for(scene, armature, tier, animation)` assigned; the scene goes to
+3. `restore_file_pose(armature)` ([motion.md](motion.md#the-files-own-pose)): every pose
+   channel goes back to the file's own pose, so a channel the action doesn't key (a tail, a
+   scale) shows the file's pose, never what the animation posed before it left, whatever the
+   render order or worker split. Before `action_for`, so a built-in made now reads the
+   file's pose of the unmapped bones.
+4. `action_for(scene, armature, tier, animation)` assigned; the scene goes to
    `animation_sample_times(action.frame_range, animation)[frame]` (`frame_set` with subframe).
-4. The armature object is turned about the world Z axis through the anchor so the
+5. The armature object is turned about the world Z axis through the anchor so the
    character's forward (`Rig(armature).frame`, detected from the rest pose) faces
    `direction_angle` (clockwise from north = +Y). The avatar must stand on the anchor; meshes
    follow through parenting or the armature modifier, unparented static meshes don't.
-5. `flipped_shadow_running_with_gun`: additionally mirrored left-right (world X), so the
+6. `flipped_shadow_running_with_gun`: additionally mirrored left-right (world X), so the
    armature has a negative scale for that render.
 
-Look, prop, action and scene frame stay set afterwards (the next frame sets them again).
+Look, prop, action, pose and scene frame stay set afterwards (the next frame sets them
+again).
 
 ## Passes (Cycles)
 
@@ -62,4 +68,6 @@ frame), and the crop lines up with the full frame. `render_layer` still checks t
 *Unverified:* speed and look on real avatars, the flipped shadow and heading in Factorio,
 GPU devices (`needs-local`).
 
-Check: `tests/blender/passes_check.py` (headless, renders frames), `tests/test_passes.py` (no Blender).
+Check: `tests/blender/passes_check.py` (headless, renders frames),
+`tests/blender/pose_reset_check.py` (a tail keyed by one animation's action, not by the
+next: file's pose in either order and after save and reopen), `tests/test_passes.py` (no Blender).

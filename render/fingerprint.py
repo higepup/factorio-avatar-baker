@@ -11,15 +11,17 @@ that plays the animation. :func:`unit_sources` hashes exactly that, as three par
   files images and linked libraries read from outside the .blend;
 - **tier**: the look :func:`render.look.apply` puts on for that tier (or, with no look
   saved, the outfit objects' render visibility and shape-key values);
-- **animation**: the action :func:`motion.actions.action_for` plays for (tier, animation).
+- **animation**: the action :func:`motion.actions.action_for` plays for (tier, animation),
+  and the file's own pose (:func:`motion.actions.file_pose`) of every pose channel that
+  action leaves unkeyed: the render puts those back to the file's pose before each unit.
 
 What the render itself sets for each frame is left out of the shared part, so that Preview
 Pose, a save, or a name change in the panel leaves the token alone: the armature's action
-and the channels the render's actions key, the armature's heading (the render turns it to
-each direction; only its pose relative to that heading counts), the scene frame and frame
-range, outfit and prop visibility, shape-key values, the extension's own panel settings,
-selection, and derived values (world matrices, bounds, counts, loaded image buffers). See
-decision 0027.
+and its pose channels (hashed per animation instead), the armature's heading (the render
+turns it to each direction; only its pose relative to that heading counts), the scene
+frame and frame range, outfit and prop visibility, shape-key values, the extension's own
+panel settings, selection, and derived values (world matrices, bounds, counts, loaded image
+buffers). See decisions 0027 and 0029.
 
 Needs bpy (imported inside functions, so plain pytest can import this module).
 """
@@ -33,7 +35,7 @@ from . import look
 from . import scene as render_scene
 
 #: Bump when the walk changes (what is hashed or how), so old stamps don't match by chance.
-FINGERPRINT_VERSION = 1
+FINGERPRINT_VERSION = 2
 
 #: Properties never hashed, on any struct: RNA bookkeeping, use counts, runtime state,
 #: selection, previews. Names starting with ``select`` or ``users`` are skipped too.
@@ -101,9 +103,13 @@ SKIP_BY_TYPE = {
 #: Attribute names that only the editors use (selection, hidden elements).
 EDITOR_ATTRIBUTES = (".select", ".hide")
 
-#: Transform channels the render's actions set: not hashed on the armature's pose bones.
-_POSE_CHANNELS = ("location", "rotation_quaternion", "rotation_euler", "rotation_axis_angle",
-                  "scale")
+#: Transform channels of the armature's pose bones: hashed per animation, as the file's pose
+#: of the channels its action leaves unkeyed (``motion.actions.POSE_CHANNELS``).
+_POSE_CHANNELS = {"location", "rotation_quaternion", "rotation_euler", "rotation_axis_angle",
+                  "scale"}
+#: Custom property on the armature where the render remembers the file's pose
+#: (``motion.actions.FILE_POSE``): hashed per animation through ``file_pose``.
+_FILE_POSE = "fab_file_pose"
 #: The armature's own transform: the render turns it; hashed as the heading-free matrix.
 _ARMATURE_TRANSFORM = {"location", "rotation_euler", "rotation_quaternion",
                        "rotation_axis_angle", "rotation_mode"}
@@ -227,7 +233,6 @@ class Walker:
         for name in types:
             skip |= SKIP_BY_TYPE.get(name, set())
         skip |= self.ctx.skip_for(struct, types)
-        channels = self.ctx.keyed_channels(struct, types)
         for prop in struct.bl_rna.properties:
             name = prop.identifier
             if name in SKIP or name in skip or name.startswith(SKIP_PREFIXES):
@@ -247,12 +252,7 @@ class Walker:
                     self.pointer(item, owner, items, depth)
                 out.append(items)
             else:
-                plain = _plain(value)
-                if name in channels and isinstance(plain, list):
-                    plain = [None if i in channels[name] else v for i, v in enumerate(plain)]
-                elif name in channels:
-                    plain = None
-                out.append(plain)
+                out.append(_plain(value))
         self.id_properties(struct, out)
 
     def pointer(self, value, owner, out, depth):
@@ -280,8 +280,8 @@ class Walker:
             out.append(inner)
 
     def id_properties(self, struct, out):
-        """Custom properties (``struct["name"]``), but not the extension's panel settings
-        nor the outfit store (a per-tier part)."""
+        """Custom properties (``struct["name"]``), but not the extension's panel settings,
+        the outfit store (a per-tier part) nor the remembered file pose (per animation)."""
         try:
             keys = sorted(struct.keys())
         except (TypeError, AttributeError):
@@ -291,7 +291,8 @@ class Walker:
         for key in keys:
             # Registered properties (Cycles', ours) are walked above; their storage only
             # appears here once written, so it would differ between sessions.
-            if key in SCENE_SETTINGS or key == look.STORE_KEY or key in registered:
+            if key in SCENE_SETTINGS or key in (look.STORE_KEY, _FILE_POSE) \
+                    or key in registered:
                 continue
             value = struct[key]
             if hasattr(value, "to_dict"):
@@ -420,23 +421,16 @@ def _weights(mesh):
 
 
 class Context:
-    """The render scene's armature, its outfit and prop objects, and the channels the
-    render's actions key: what the generic walk leaves out."""
+    """The render scene's armature and its outfit and prop objects: what the generic walk
+    leaves out."""
 
-    def __init__(self, scene, actions):
+    def __init__(self, scene):
         self.scene = scene
         self.armature = render_scene.armature_of(scene)
         own = render_scene.own_objects(scene)
         props = {own[role] for role in render_scene.PROPS if role in own}
         self.visibility_set = {obj.as_pointer() for obj in
                                list(look.outfit_objects(scene).values()) + list(props)}
-        self.keyed = {}  # bone name → {channel: indices}
-        for action in actions:
-            for fcurve in action_fcurves(action):
-                bone, channel = _bone_channel(fcurve.data_path)
-                if bone is not None:
-                    self.keyed.setdefault(bone, {}).setdefault(channel, set()).add(
-                        fcurve.array_index)
 
     def skip_for(self, struct, types) -> set:
         if "Object" in types:
@@ -446,12 +440,9 @@ class Context:
             if struct == self.armature:
                 skip |= _ARMATURE_TRANSFORM | {"animation_data"}
             return skip
-        return set()
-
-    def keyed_channels(self, struct, types) -> dict:
         if "PoseBone" in types and struct.id_data == self.armature:
-            return self.keyed.get(struct.name, {})
-        return {}
+            return _POSE_CHANNELS
+        return set()
 
     def heading_free_matrix(self):
         """The armature's world matrix with its heading turned back to north: the render
@@ -470,29 +461,6 @@ class Context:
             heading = 0.0  # unmapped rig: the whole matrix counts
         matrix = Matrix.Rotation(math.radians(heading), 4, "Z") @ matrix
         return [[round(v, _MATRIX_DECIMALS) + 0.0 for v in row] for row in matrix]
-
-
-def action_fcurves(action):
-    """Every F-curve of a (slotted) action: layers → strips → channelbags."""
-    curves = []
-    for layer in getattr(action, "layers", ()):
-        for strip in layer.strips:
-            for bag in getattr(strip, "channelbags", ()):
-                curves.extend(bag.fcurves)
-    return curves
-
-
-def _bone_channel(data_path):
-    prefix = 'pose.bones["'
-    if not data_path.startswith(prefix):
-        return None, None
-    end = data_path.find('"]', len(prefix))
-    if end < 0:
-        return None, None
-    channel = data_path[end + 3:]
-    if channel not in _POSE_CHANNELS:
-        return None, None
-    return data_path[len(prefix):end].replace('\\"', '"'), channel
 
 
 # --- the parts ---------------------------------------------------------------------------
@@ -515,6 +483,18 @@ def unit_actions(scene):
                 action = find_builtin_action(armature, poses.builtin_key(t.id, anim.name))
             found[(t.id, anim.name)] = action
     return found
+
+
+def pose_part(pose, keyed) -> str:
+    """The file's pose (``motion.actions.file_pose``) of every pose channel not in ``keyed``
+    (``{(bone, channel, index)}``, ``None``: none keyed)."""
+    keyed = keyed or set()
+    rows = []
+    for bone, channels in sorted(pose.items()):
+        for channel, values in sorted(channels.items()):
+            rows.append([bone, channel, [None if (bone, channel, i) in keyed else repr(v)
+                                         for i, v in enumerate(values)]])
+    return _sha(json.dumps(rows))
 
 
 def tier_part(scene, tier_id) -> str:
@@ -543,9 +523,11 @@ def tier_part(scene, tier_id) -> str:
 def unit_sources(scene):
     """``source(unit) -> str`` for ``workers.start_render``: shared + tier + animation part.
     Call it after saving; it reads the open file's data."""
+    from ..motion.actions import file_pose, keyed_channels
+
     actions = unit_actions(scene)
     used = {a for a in actions.values() if a is not None}
-    ctx = Context(scene, used)
+    ctx = Context(scene)
 
     walker = Walker(ctx)
     for action in used:
@@ -559,6 +541,12 @@ def unit_sources(scene):
         part.reach(action)
         action_hashes[action] = _sha(json.dumps(sorted(part.run().items())))
 
+    # The render puts every channel the action doesn't key back to the file's pose; a
+    # built-in not made yet keys nothing known yet, so all of the pose counts.
+    pose = file_pose(ctx.armature) if ctx.armature is not None else {}
+    pose_hashes = {action: pose_part(pose, keyed_channels(action))
+                   for action in used | {None}}
+
     tiers = {}
 
     def source(unit) -> str:
@@ -566,6 +554,7 @@ def unit_sources(scene):
             tiers[unit.tier] = tier_part(scene, unit.tier)
         action = actions.get((unit.tier, unit.animation))
         anim_part = action_hashes[action] if action is not None else "built-in, not made yet"
-        return _sha(json.dumps([FINGERPRINT_VERSION, shared, tiers[unit.tier], anim_part]))[:32]
+        return _sha(json.dumps([FINGERPRINT_VERSION, shared, tiers[unit.tier], anim_part,
+                                pose_hashes[action]]))[:32]
 
     return source

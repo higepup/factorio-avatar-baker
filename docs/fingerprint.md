@@ -11,7 +11,7 @@ Why this way: [decision 0027](decisions/0027-content-source-token.md).
 |---|---|---|
 | shared | every ID reachable from the render scene, plus the files it reads | every unit |
 | tier | what the outfit objects look like under the tier's look (`tier_part`) | that tier |
-| animation | the action `action_for` plays for (tier, animation) | that animation |
+| animation | the action `action_for` plays for (tier, animation), and the file's pose of the pose channels it leaves unkeyed | that animation |
 
 `source(unit)` = sha256 of `FINGERPRINT_VERSION`, the three parts (32 hex digits).
 
@@ -36,12 +36,21 @@ equal to what is there changes nothing.
 shared part. A built-in action not made yet hashes as "not made yet" (the child makes it):
 making it (Preview Pose, Make Built-in Poses) re-renders that animation once.
 
+The render puts every pose channel back to the file's own pose before playing the action
+([passes.md](passes.md#posing-posed)), so the animation part also hashes
+`motion.actions.file_pose(armature)` (`pose_part`), per channel and array index, of the
+channels that action doesn't key (`keyed_channels`; a built-in not made yet: all of them).
+Changing the file's tail pose re-renders exactly the animations whose action doesn't key the
+tail. The file's pose of a channel the armature's assigned action keys is the remembered one
+(`fab_file_pose`), so what Preview Pose left there changes nothing.
+
 ## Left out (set by the render, or not in the image)
 
 - the armature's action and animation-data slot; its playback settings, NLA and drivers count
   (no animation data = the defaults it gets);
-- on the armature's pose bones, the transform channels any of the render's actions keys
-  (per array index); other channels count;
+- on the armature's pose bones, the transform channels (location, rotations, scale) and the
+  remembered pose `fab_file_pose`: the animation part hashes the file's pose instead;
+  other pose-bone properties count;
 - the armature's heading: its location and rotation are replaced by its world matrix turned
   back to north (rounded to 5 decimals). The render turns it about world Z to each direction,
   so Preview Pose's facing changes nothing;
@@ -71,7 +80,9 @@ The checks below pass with `bpy` 4.5 and 5.1.
 Preview Pose (two tiers, a facing), and name/title/worker changes; new tokens for exactly
 the affected units after a shape key's points, a shape-key value with no look, a saved
 outfit (its tier only), a look's value, a picked action and one of its keys (that animation
-only), a re-saved texture file, a material value and the bone map.
+only), the file's tail pose (the animations whose action doesn't key it; not a value Preview
+Pose's action left on a channel it keys), a re-saved texture file, a material value and the
+bone map.
 `tests/blender/render_panel_check.py`: Render on a file with unsaved but invisible changes
 saves it and keeps every frame; a material change discards them.
 
