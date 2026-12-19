@@ -109,6 +109,8 @@ render/
                        render-copy.md, decision 0030)
   fit.py               crop-box fit check: posed meshes projected against the boxes, a
                        warning only (done, fit.md, decision 0032)
+  fit_job.py           Render's fit check in a background Blender on the render copy,
+                       fit.json (done, fit.md, decision 0033)
 output/
   sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,
                        sheet size checker (sheets.md, decision 0011)
@@ -122,7 +124,7 @@ ui/
   panel.py             sidebar tab "Factorio": draws the rig/motion/ui operators (done, ui.md)
   operators.py         set_bone (decision 0025); save_outfit, load_outfit, preview_pose
                        (decision 0021); check_fit, render, stop_render, write_mod
-                       (decisions 0024, 0032); export_zip (decision 0028)
+                       (decisions 0024, 0032, 0033); export_zip (decision 0028)
   overlay.py           crop-box overlay: gpu draw handler in the camera view (decision 0032)
   props.py             Scene.factorio_avatar_baker_preview (tier, animation, facing, frame),
                        Scene.factorio_avatar_baker_output (mod names, output folder, workers)

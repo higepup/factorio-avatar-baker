@@ -50,6 +50,9 @@ matches a `done` state and an existing copy starts no copy maker. So the copy is
 exactly when some frame's token changes, and a save that changes nothing visible reuses it.
 Bump `COPY_VERSION` when what is kept changes.
 
+The panel's crop-box fit check runs on the copy too, in its own child Blender that waits for
+it like a worker ([fit.md](fit.md#renders-check-in-the-background-renderfit_jobpy)).
+
 Frames don't depend on the copy: stamps key on the tokens of the open setup file, computed in
 the parent before the copy is made, so stripping can't cause re-renders.
 

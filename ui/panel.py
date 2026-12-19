@@ -239,6 +239,17 @@ FIT_HINT = (
 def draw_fit(layout, short=False):
     """The last fit check: a red box with one line per animation that sticks out, or a tick.
     ``short``: one line pointing to Preview (the Render panel)."""
+    progress = render_ui.fit_progress
+    if progress is not None:
+        done, total = progress
+        layout.label(text=f"Checking the fit: {done} / {total} poses (Esc stops)",
+                     icon="SORTTIME")
+        return
+    if render_ui.fit_job is not None:
+        layout.label(text="Checking the fit in the background...", icon="SORTTIME")
+        return
+    if render_ui.fit_error is not None and not short:
+        layout.label(text=f"Crop-box check failed: {render_ui.fit_error}", icon="ERROR")
     lines = render_ui.fit_lines
     if lines is None:
         return

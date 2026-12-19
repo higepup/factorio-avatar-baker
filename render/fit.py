@@ -419,7 +419,21 @@ def check(scene, tier_ids=None) -> list[FitIssue]:
     """Fit issues of every tier (or ``tier_ids``), animation, layer and direction, over
     ``sample_frames`` of each animation. Empty when everything fits. The scene's look,
     action and frame are put back afterwards. Needs a mapped armature (``PassError`` from
-    ``render.passes.posed`` otherwise)."""
+    ``render.passes.posed`` otherwise). Runs :func:`steps` to the end."""
+    run = steps(scene, tier_ids)
+    while True:
+        try:
+            next(run)
+        except StopIteration as done:
+            return done.value
+
+
+def steps(scene, tier_ids=None):
+    """:func:`check` in slices, for a modal operator: a generator that yields
+    ``(done, total)`` after each depsgraph evaluation (the slow part) and returns the
+    ``FitIssue`` list (``StopIteration.value``). The scene is in a posed state between two
+    steps; it is put back when the generator ends, fails or is closed (``close()`` cancels).
+    The plan (tiers, animations, actions, sample times) is made at the first ``next``."""
     import bpy
 
     from ..motion.actions import action_for
@@ -439,32 +453,38 @@ def check(scene, tier_ids=None) -> list[FitIssue]:
     cache = {}
     issues = []
     try:
+        plan = []  # (tier, animation, [(frame, key)])
         for t in tiers:
             look_key = repr(look.resolve(stored, t.id))
             for anim in t.animations:
-                mirrored = anim.name == FLIPPED_SHADOW
                 action = action_for(scene, armature, t.id, anim.name)
                 frame_range = tuple(action.frame_range)
-                worst = {}  # (layer, direction) -> FitIssue
-                for frame in sample_frames(anim.frames):
-                    time = frame_time(frame_range, anim, frame)
-                    key = (look_key, action.name, anim.prop, round(time, 6))
-                    if key not in cache:
-                        with posed(scene, t.id, anim.name, 0, frame):
-                            points = scene_points(scene, bpy.context.evaluated_depsgraph_get())
-                        if mirrored:  # cache the unmirrored pose; turned() mirrors again
-                            points.xyz[:, 0] *= -1.0
-                        cache[key] = points
-                    points = cache[key]
-                    for layer in anim.layers:
-                        found = worst_per_direction(points.xyz, anim, layer, mirrored)
-                        for direction, (over, index) in found.items():
-                            old = worst.get((layer, direction))
-                            if old is None or over.worst > old.pixels:
-                                worst[(layer, direction)] = FitIssue(
-                                    t.id, anim.name, layer, direction, anim.directions, frame,
-                                    over.worst, over.side, points.part(index))
-                issues.extend(worst[k] for k in sorted(worst))
+                samples = [(frame, (look_key, action.name, anim.prop,
+                                    round(frame_time(frame_range, anim, frame), 6)))
+                           for frame in sample_frames(anim.frames)]
+                plan.append((t, anim, samples))
+        total = len({key for _t, _a, samples in plan for _f, key in samples})
+        for t, anim, samples in plan:
+            mirrored = anim.name == FLIPPED_SHADOW
+            worst = {}  # (layer, direction) -> FitIssue
+            for frame, key in samples:
+                if key not in cache:
+                    with posed(scene, t.id, anim.name, 0, frame):
+                        points = scene_points(scene, bpy.context.evaluated_depsgraph_get())
+                    if mirrored:  # cache the unmirrored pose; turned() mirrors again
+                        points.xyz[:, 0] *= -1.0
+                    cache[key] = points
+                    yield len(cache), total
+                points = cache[key]
+                for layer in anim.layers:
+                    found = worst_per_direction(points.xyz, anim, layer, mirrored)
+                    for direction, (over, index) in found.items():
+                        old = worst.get((layer, direction))
+                        if old is None or over.worst > old.pixels:
+                            worst[(layer, direction)] = FitIssue(
+                                t.id, anim.name, layer, direction, anim.directions, frame,
+                                over.worst, over.side, points.part(index))
+            issues.extend(worst[k] for k in sorted(worst))
     finally:
         kept.restore()
     return issues

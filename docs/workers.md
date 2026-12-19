@@ -27,6 +27,7 @@ worker, by frames still missing; units with nothing missing get no worker, so fe
 | `workers/worker-<i>.log` | child's stdout + stderr | Blender's output, tracebacks |
 | `progress.json` | parent (`RenderJob.poll`) | below |
 | `stop` | `request_stop` | asks children to stop after their current frame; removed at the next start |
+| `fit.json`, `fit.log` | fit checker (panel's Render) | the crop-box fit check of the render: request, then its lines ([fit.md](fit.md#renders-check-in-the-background-renderfit_jobpy)); not part of the lock or progress |
 | `render-copy.blend`, `.json`, `.log` | copy maker | with `copy=True`: the stripped setup file the workers open, its state and key, the copy maker's output ([render-copy.md](render-copy.md)) |
 
 All JSON is written to `<name>.tmp` and renamed.
@@ -88,7 +89,8 @@ heartbeat write and the parent never misreads a live worker as dead.
 
 `main()` prints `FAB_WORKER_READY {json}`; with `<job.json> <index>` after the package it
 then runs `run_worker(job, index, blender_renderer(...))` on the job's scene (default: the
-file's active scene). With `<job.json> copy` it is the copy maker (`make_copy`). A job with a
+file's active scene). With `<job.json> copy` it is the copy maker (`make_copy`); with
+`<fit.json> fit` the fit checker (`fit_job.run_checker`, [fit.md](fit.md)). A job with a
 render copy: `run_worker` first waits for it (`wait_for_copy`, heartbeat kept, `stop`
 honoured), then `open_copy` opens it (`wm.open_mainfile`) and builds the renderer. Per frame of each unit in its share: stop if the `stop` file exists;
 skip if every layer file exists (resume); else pose and render only the missing layers
