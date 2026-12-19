@@ -230,5 +230,53 @@ def busy() -> bool:
     return current is not None and current.busy
 
 #: Lines of the last crop-box fit check (``render.fit.summary``); ``None`` before the first
-#: check of this Blender session or file. Python state only, like :data:`current`.
+#: check of this Blender session or file, and while a check runs. Python state only, like
+#: :data:`current`.
 fit_lines: list[str] | None = None
+
+#: The background fit check Render started (``render.fit_job.FitJob``), until it ends.
+fit_job = None
+
+#: Why the last background fit check gave no lines (failed, stopped); ``None`` otherwise.
+fit_error: str | None = None
+
+#: ``(done, total)`` evaluations of the Check Fit button's check while it runs, else ``None``.
+fit_progress: tuple[int, int] | None = None
+
+
+def follow_fit(job) -> None:
+    """Show ``job``'s result when it is there (:func:`poll_fit`); the old lines go now."""
+    global fit_job, fit_lines, fit_error
+    fit_job, fit_lines, fit_error = job, None, None
+    poll_fit()
+
+
+def poll_fit() -> bool:
+    """Advance the background fit check: its lines go to :data:`fit_lines` once written.
+    Returns whether it is still running (keep the timer going)."""
+    global fit_job, fit_lines, fit_error
+    if fit_job is None:
+        return False
+    state = fit_job.poll()
+    if state == "running":
+        return True
+    if state == "done":
+        fit_lines = fit_job.lines
+    else:
+        fit_error = fit_job.error
+    fit_job = None
+    return False
+
+
+def fit_checking() -> bool:
+    """A fit check is running: Check Fit's, or Render's in the background."""
+    return fit_progress is not None or fit_job is not None
+
+
+def forget_fit() -> None:
+    """A newly loaded file has not been checked; a background check still running is ended
+    (nobody would read its result)."""
+    global fit_job, fit_lines, fit_error, fit_progress
+    if fit_job is not None:
+        fit_job.end()
+    fit_job, fit_lines, fit_error, fit_progress = None, None, None, None

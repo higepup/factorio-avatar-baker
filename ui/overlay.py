@@ -107,7 +107,7 @@ def _redraw_views(_self, context):
 @bpy.app.handlers.persistent
 def _forget_fit(_dummy=None):
     """A newly loaded file has not been checked."""
-    render_ui.fit_lines = None
+    render_ui.forget_fit()
 
 
 def registered() -> bool:

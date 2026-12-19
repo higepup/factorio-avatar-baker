@@ -22,7 +22,7 @@ Product intent lives in `design/` (owner-owned).
 | [outfits.md](outfits.md) | Outfits per tier: what a saved look holds, the JSON on the scene, applying it (`render/look.py`) |
 | [toon.md](toon.md) | Material look: "Original materials" or "Clean toon", the outline, switching back (`render/toon.py`) |
 | [passes.md](passes.md) | Rendering a frame: posing for a direction, colour and shadow passes, engines (`render/passes.py`) |
-| [fit.md](fit.md) | The crop-box fit check: parts that stick out of a crop box, how it samples and projects, speed (`render/fit.py`) |
+| [fit.md](fit.md) | The crop-box fit check: parts that stick out of a crop box, how it samples and projects, speed, Check Fit in slices, Render's check in a background Blender (`render/fit.py`, `fit_job.py`) |
 | [workers.md](workers.md) | Background render: units and subsets, lock and liveness, stamps, resume, progress JSON (`render/workers.py`) |
 | [fingerprint.md](fingerprint.md) | The stamp's source token: what counts as a visible change, what a save or Preview Pose leaves alone (`render/fingerprint.py`) |
 | [render-copy.md](render-copy.md) | The stripped copy the workers open: what is kept, reuse key, waiting and failure (`render/render_copy.py`) |

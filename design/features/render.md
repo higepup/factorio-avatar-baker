@@ -20,7 +20,7 @@ re-render only what they changed.
 ## Rules / edge cases
 
 - Fixed camera, light and crop boxes; see [docs/decisions/0003-fixed-lua-contract.md](../../docs/decisions/0003-fixed-lua-contract.md).
-- Parts that stick out of the crop box are reported before the render (Check Fit, and when Render starts), never silently cut; a warning, never a block.
+- Parts that stick out of the crop box are reported by Check Fit, and shortly after Render starts, never silently cut; a warning, never a block.
 - A full render should take well under an hour on a mid-range PC; a tier a few minutes
   where possible.
 - Missing textures are reported, never "fixed" by guessing.
