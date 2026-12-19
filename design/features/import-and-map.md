@@ -30,8 +30,15 @@ their original .blend.
 - Models facing either way, in A-pose or T-pose, at any scale must work.
 - Digitigrade legs: show a warning; mapping still works, results may need tweaks.
 
+## Decided
+
+- **Stripping happens in a render copy, not the setup file.** Make Factorio copy keeps
+  everything, and the setup file the user edits is never changed by stripping. When a
+  render starts, the tool saves a separate render copy for the background workers. In that
+  copy it deletes every object that no saved tier look shows, apart from the armature, the
+  tool's own objects and other render-scene objects, and purges orphan data. Workers open
+  the smaller file and use less RAM each. The user sees none of this.
+
 ## Open questions
 
-- Should Make Factorio copy also strip things that will never be visible (e.g. Quest LOD
-  meshes, duplicate armatures)? Or only hide them?
 - Ship a "texture folder" picker in v1, or rely on the user's own fixes?
