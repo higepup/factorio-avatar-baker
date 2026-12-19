@@ -223,6 +223,26 @@ def main():
     image.save()
     textured = tokens()[0]
     assert changed(keyed, textured) == set(units), "texture file"
+
+    # --- the texture path's spelling (Windows saves "//a/b.png" as "//a\b.png") ---------------
+    image.filepath = "//skin.png"
+    spelled = tokens()[0]
+    image.filepath = "//./skin.png"
+    assert tokens()[0] == spelled, "'//./' changed the tokens"
+    real_abspath = bpy.path.abspath
+    # Linux reads a backslash as part of the name; resolve it the way Windows does, so only
+    # the hashed path string differs, not the file found.
+    bpy.path.abspath = lambda path, **kw: real_abspath(path.replace("\\", "/"), **kw)
+    try:
+        image.filepath = "//.\\skin.png"
+        assert tokens()[0] == spelled, "a backslash changed the tokens"
+    finally:
+        bpy.path.abspath = real_abspath
+    image.filepath = "//other.png"
+    assert changed(spelled, tokens()[0]) == set(units), "another texture file"
+    image.filepath = "//skin.png"
+    image.reload()
+    textured = tokens()[0]
     material = bpy.data.materials["Skin"]
     material.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.123
     rough = tokens()[0]

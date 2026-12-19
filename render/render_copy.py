@@ -149,18 +149,25 @@ def keep_objects(scene) -> set:
     return keep
 
 
-def strip(scene) -> list:
+def _no_beat():
+    pass
+
+
+def strip(scene, beat=_no_beat) -> list:
     """Delete every object the render of ``scene`` doesn't need, then purge the data nothing
     uses any more. Returns the deleted objects' names. Changes the open file: only the copy
-    maker calls it, on the copy."""
+    maker calls it, on the copy. ``beat()`` is called between the steps (heartbeat)."""
     import bpy
 
     keep = keep_objects(scene)
+    beat()
     victims = [obj for obj in bpy.data.objects if obj not in keep]
     names = sorted(obj.name_full for obj in victims)
     if victims:
         bpy.data.batch_remove(victims)
+        beat()
     bpy.data.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
+    beat()
     return names
 
 
@@ -176,8 +183,11 @@ def save_copy(path) -> None:
     os.replace(tmp, path)
 
 
-def make(scene, path) -> dict:
-    """Strip the open file's data for ``scene`` and save it as the render copy ``path``."""
-    removed = strip(scene)
+def make(scene, path, beat=None) -> dict:
+    """Strip the open file's data for ``scene`` and save it as the render copy ``path``.
+    ``beat()``, if given, is called between the steps (the copy maker's heartbeat)."""
+    beat = beat or _no_beat
+    removed = strip(scene, beat)
     save_copy(path)
+    beat()
     return {"removed": removed, "size": Path(path).stat().st_size}
