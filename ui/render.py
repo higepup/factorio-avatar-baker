@@ -228,3 +228,7 @@ current: RenderSession | None = None
 
 def busy() -> bool:
     return current is not None and current.busy
+
+#: Lines of the last crop-box fit check (``render.fit.summary``); ``None`` before the first
+#: check of this Blender session or file. Python state only, like :data:`current`.
+fit_lines: list[str] | None = None

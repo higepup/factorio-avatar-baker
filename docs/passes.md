@@ -15,6 +15,7 @@ the rest imports `bpy` inside functions.
 | `setup(scene, engine_id)` | Engine, material look (`toon.sync`, [toon.md](toon.md)), transparent film, 8-bit RGBA PNG, no file extension added, `Standard` view (no look, exposure 0, gamma 1, no curves), no dither, camera framed on `full_box()`. Idempotent; stays set |
 | `posed(scene, tier, animation, direction, frame)` | Context manager: look, prop, file's pose, action, time, heading (below); the armature's transform is put back on exit |
 | `render_layer(scene, layer, box, path, engine_id)` | Border = `box`, cropped to the border; renders to `<path>.tmp`, checks the size is exactly the box, then renames |
+| `avatar_objects(scene)` | What renders as the avatar: every render-visible object but the scene's own camera, sun and catcher (props included); the shadow pass and the fit check ([fit.md](fit.md)) use it |
 | `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine`, `eevee_blender_id`, `srgb_to_linear`, `ground_sun_strength` | Pure helpers, tested without Blender |
 
 Needs `render.scene.build(scene)` and the scene's armature with a bone map (`PassError`
@@ -28,7 +29,9 @@ otherwise).
    channel goes back to the file's own pose, so a channel the action doesn't key (a tail, a
    scale) shows the file's pose, never what the animation posed before it left, whatever the
    render order or worker split. Before `action_for`, so a built-in made now reads the
-   file's pose of the unmapped bones.
+   file's pose of the unmapped bones. A tail turned by hand after Preview Pose, while the
+   preview's action (which keys the tail) is still assigned, counts as the file's pose
+   (`tests/blender/preview_edit_check.py`).
 4. `action_for(scene, armature, tier, animation)` assigned; the scene goes to
    `animation_sample_times(action.frame_range, animation)[frame]` (`frame_set` with subframe).
 5. The armature object is turned about the world Z axis through the anchor so the

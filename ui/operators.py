@@ -11,7 +11,7 @@ from bpy_extras.io_utils import ExportHelper
 
 from ..contract import humanoid
 from ..contract.animations import TIERS, animation, tier
-from ..motion.actions import PoseError
+from ..motion.actions import PoseError, remember_file_pose
 from ..output.export import export_zip
 from ..output.mod import ModError, written_folder_name
 from ..render import look
@@ -223,11 +223,72 @@ class FACTORIO_AVATAR_BAKER_OT_preview_pose(bpy.types.Operator):
         return {"FINISHED"}
 
 
+@bpy.app.handlers.persistent
+def _remember_pose_on_save(_filepath=None, *_args):
+    """Before every save, remember each scene armature's own pose (``fab_file_pose``): a hand
+    edit of a channel Preview Pose's still-assigned action keys would be lost when the file
+    is opened again (loading plays the action over it), so it goes into the file (#90)."""
+    for scene in bpy.data.scenes:
+        armature = render_scene.armature_of(scene)
+        if armature is not None and armature.animation_data is not None \
+                and armature.animation_data.action is not None:
+            remember_file_pose(armature)
+
+
 def _look_through_camera(context):
     """Switch the 3D view the button was pressed in to the scene camera (none headless)."""
     space = getattr(context, "space_data", None)
     if space is not None and getattr(space, "type", None) == "VIEW_3D":
         space.region_3d.view_perspective = "CAMERA"
+
+
+# --- crop-box fit ---------------------------------------------------------------------------
+
+
+def run_fit_check(scene, tier_ids=None):
+    """``render.fit.check`` → ``ui.render.fit_lines`` (the panel's warning box). Returns the
+    lines. A warning only: callers go on whatever it finds."""
+    from ..render import fit
+
+    lines = fit.summary(fit.check(scene, tier_ids))
+    render_ui.fit_lines = lines
+    return lines
+
+
+class FACTORIO_AVATAR_BAKER_OT_check_fit(bpy.types.Operator):
+    """Check that every tier's avatar, posed for each animation and direction, stays inside
+    the sprite crop boxes; parts that stick out (a tail, ears) are cut off. Render checks too"""
+
+    bl_idname = "factorio_avatar_baker.check_fit"
+    bl_label = "Check Fit"
+    bl_options = {"REGISTER"}  # reads the scene and puts it back: nothing to undo
+
+    @classmethod
+    def poll(cls, context):
+        armature = render_scene.armature_of(context.scene)
+        if armature is None:
+            cls.poll_message_set("Map Bones first: no armature picked")
+            return False
+        if missing_required(armature):
+            cls.poll_message_set("Map every required bone first")
+            return False
+        return True
+
+    def execute(self, context):
+        scene = context.scene
+        armature = render_scene.armature_of(scene)
+        try:
+            if render_scene.CAMERA not in render_scene.own_objects(scene):
+                render_scene.build(scene, armature)  # the props count as part of the sprite
+            lines = run_fit_check(scene)
+        except (PoseError, PassError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        if lines:
+            self.report({"WARNING"}, f"{len(lines)} crop-box warning(s): {lines[0]}")
+        else:
+            self.report({"INFO"}, "The avatar fits every crop box")
+        return {"FINISHED"}
 
 
 # --- render ---------------------------------------------------------------------------------
@@ -340,6 +401,16 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         blend = bpy.data.filepath
         source = unit_sources(scene)
         tiers = None if self.tier == ALL_TIERS else [self.tier]
+        # Crop-box fit: a warning only, the render goes ahead whatever it finds. After the
+        # save and the source token, and it puts the scene back, so nothing is re-rendered.
+        try:
+            lines = run_fit_check(scene, tiers)
+        except Exception as error:  # noqa: BLE001 - the check must never stop a render
+            self.report({"WARNING"}, f"Crop-box check failed: {error}")
+        else:
+            if lines:
+                self.report({"WARNING"}, f"{len(lines)} crop-box warning(s), see Preview: "
+                                         f"{lines[0]}")
         units = workers.select_units(tiers=tiers)
         label = "Everything" if tiers is None else tier(self.tier).label
         command = None if render_ui.child_command is None else render_ui.child_command(blend)
@@ -451,6 +522,7 @@ _CLASSES = (
     FACTORIO_AVATAR_BAKER_OT_save_outfit,
     FACTORIO_AVATAR_BAKER_OT_load_outfit,
     FACTORIO_AVATAR_BAKER_OT_preview_pose,
+    FACTORIO_AVATAR_BAKER_OT_check_fit,
     FACTORIO_AVATAR_BAKER_OT_render,
     FACTORIO_AVATAR_BAKER_OT_stop_render,
     FACTORIO_AVATAR_BAKER_OT_write_mod,
@@ -461,9 +533,13 @@ _CLASSES = (
 def register():
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
+    if _remember_pose_on_save not in bpy.app.handlers.save_pre:
+        bpy.app.handlers.save_pre.append(_remember_pose_on_save)
 
 
 def unregister():
+    if _remember_pose_on_save in bpy.app.handlers.save_pre:
+        bpy.app.handlers.save_pre.remove(_remember_pose_on_save)
     if bpy.app.timers.is_registered(_tick):
         bpy.app.timers.unregister(_tick)
     for cls in reversed(_CLASSES):
