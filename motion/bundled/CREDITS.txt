@@ -1,0 +1,8 @@
+Bundled animation clips (ual_clips.blend)
+
+Idle_Loop, Pistol_Idle_Loop, Pistol_Aim_Neutral, Jog_Fwd_Loop, Jump_Start, Jump_Land and
+Jump_Loop are from the Universal Animation Library by Quaternius, released under CC0 1.0
+(public domain): https://quaternius.com/packs/universalanimationlibrary.html
+https://creativecommons.org/publicdomain/zero/1.0/
+
+CC0 asks for no credit; it is given anyway. Thank you, Quaternius.

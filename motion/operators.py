@@ -6,6 +6,7 @@ import os
 import bpy
 
 from ..rig.bone_map import SCENE_ARMATURE
+from . import bundled
 from .actions import PoseError, gun_hold, make_builtin_actions
 from .retarget import import_clips
 
@@ -78,7 +79,47 @@ class FACTORIO_AVATAR_BAKER_OT_import_clips(bpy.types.Operator):
         return {"FINISHED"}
 
 
-_CLASSES = (FACTORIO_AVATAR_BAKER_OT_make_builtin_poses, FACTORIO_AVATAR_BAKER_OT_import_clips)
+class FACTORIO_AVATAR_BAKER_OT_use_bundled_clips(bpy.types.Operator):
+    """Retarget the bundled CC0 clips (Quaternius Universal Animation Library) onto the
+    avatar's armature and pick them for idle, running, the gun and the mech animations.
+    A clip you picked yourself stays; mining keeps its built-in swing"""
+
+    bl_idname = "factorio_avatar_baker.use_bundled_clips"
+    bl_label = "Use Bundled Clips"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        if not bundled.available():
+            cls.poll_message_set("This build has no bundled clips")
+            return False
+        if getattr(context.scene, SCENE_ARMATURE) is None:
+            cls.poll_message_set("No armature picked: map the bones first")
+            return False
+        return True
+
+    def execute(self, context):
+        armature = getattr(context.scene, SCENE_ARMATURE)
+        if armature is None:
+            self.report({"ERROR"}, "No armature picked: map the bones first")
+            return {"CANCELLED"}
+        try:
+            actions, kept = bundled.use_bundled_clips(context.scene, armature)
+        except (PoseError, bundled.BundleError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        for name in kept:
+            self.report({"INFO"}, f"{name}: your own clip stays picked")
+        self.report({"INFO"}, f"{armature.name}: {len(actions) - len(kept)} bundled clips "
+                    "picked")
+        return {"FINISHED"}
+
+
+_CLASSES = (
+    FACTORIO_AVATAR_BAKER_OT_make_builtin_poses,
+    FACTORIO_AVATAR_BAKER_OT_import_clips,
+    FACTORIO_AVATAR_BAKER_OT_use_bundled_clips,
+)
 
 
 def register():

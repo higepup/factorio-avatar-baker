@@ -11,7 +11,9 @@ from a file, built-in poses and a render scene, saved as a working copy. Then:
   its tier), a picked action and one of its keys (only that animation), the file's tail
   pose (only the animations whose action doesn't key the tail), the gun hold (only the
   gun animations, before and after their actions are made), the texture file, the
-  material colour and the bone map each give new tokens to exactly the units they show;
+  material colour, the bone map, clean toon and its outline each give new tokens to
+  exactly the units they show; setting Original again, the outline under Original and
+  switching back to Original keep them;
 - a value Preview Pose's action left on a channel it keys is not the file's pose.
 
 Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/fingerprint_check.py
@@ -128,6 +130,8 @@ def main():
     settings.mod_name = "another-name"
     settings.title = "Another title"
     settings.workers = 5
+    settings.look = "original"  # writes the look keys, changes no pixel
+    settings.outline = True  # remembered for clean toon, no outline under Original
     bpy.ops.wm.save_mainfile()
     assert changed(first, tokens()[0]) == set(), "Preview Pose or names changed tokens"
     bpy.ops.wm.open_mainfile(filepath=blend)
@@ -260,6 +264,22 @@ def main():
     filled = next(n for n in names if getattr(bone_map, n))
     setattr(bone_map, filled, "")
     assert changed(rough, tokens()[0]) == set(units), "bone map"
+
+    # --- material look -------------------------------------------------------------------------
+    unmapped = tokens()[0]
+    body = bpy.data.objects[body_name]
+    originals = [slot.material for slot in body.material_slots]
+    assert originals and all(originals), originals
+    settings = getattr(bpy.context.scene, SCENE_OUTPUT)
+    settings.outline = False
+    settings.look = "clean_toon"
+    toon_tokens = tokens()[0]
+    assert changed(unmapped, toon_tokens) == set(units), "clean toon"
+    settings.outline = True
+    assert changed(toon_tokens, tokens()[0]) == set(units), "outline"
+    settings.look = "original"
+    assert [slot.material for slot in body.material_slots] == originals
+    assert tokens()[0] == unmapped, "back to Original materials changed tokens"
     print("ALL CHECKS PASSED")
 
 

@@ -32,7 +32,11 @@ are walked in place. Plain custom properties count; property groups (add-on stor
 Bulk data is read with `foreach_get`: mesh, curves and point-cloud attributes (but not the
 editor-only `.select*` / `.hide*` ones), face offsets, vertex-group weights, shape-key points,
 F-curve keys. Images: the packed bytes, else size and mtime of the file (missing counts);
-linked libraries: their file's size and mtime.
+linked libraries: their file's size and mtime. Then the material look
+([toon.md](toon.md#setting)): `look_part` adds `toon.setting(scene)` to the shared hash
+unless it is the default (Original materials), so a default scene keeps the token it had
+before the look had a panel control, and a look set by script but not applied yet still
+counts (the render applies it).
 
 **Paths.** A path string (a `FILE_PATH` or `DIR_PATH` property such as `Image.filepath`, and
 a linked library's path in ID keys) is hashed as `normalise_path` spells it: `\` becomes `/`,
@@ -78,7 +82,9 @@ frame) changes nothing; a hand edit of it counts like any pose change
 - the scene's frame, frame range, preview range, tool settings, cursor, keying sets, its
   `factorio_avatar_baker_output` (its engine is in the stamp key instead,
   [workers.md](workers.md#stamps-stale-frames)), `_preview` and `_actions` (`SCENE_SETTINGS`), the outfit
-  store `fab_outfits`;
+  store `fab_outfits`, and the raw look keys `fab_material_look`, `fab_outline`,
+  `fab_material_applied` (`_OWN_KEYS`; the look counts through `look_part`, so setting
+  Original again, or the outline under Original, changes nothing);
 - RNA bookkeeping and derived values: use counts, `session_uid`, selection (`select*`),
   world/local/basis matrices, bounds, dimensions, evaluated pose matrices, mesh element
   collections and normals (hashed in bulk instead), image buffer state (`pixels`, `size`,

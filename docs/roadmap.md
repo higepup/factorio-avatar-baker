@@ -65,7 +65,7 @@ Parallel waves: (1) M1-1 · (2) M1-2, M1-5, M1-10, M1-15 · (3) M1-3, M1-6 ·
 | M2-5 | Texture finder | rig | M2-4 | reports, never guesses |
 | M2-6 | Research: bundled CC0 clip set (Quaternius), mining gap | motion | – | |
 | M2-7 | Retarget from any mapped source rig | motion | M2-2 | |
-| M2-8 | Bundle CC0 clips | motion | M2-6, M2-7 | needs-design until M2-6 |
+| M2-8 | Bundle CC0 clips | motion | M2-6, M2-7 | code and Use Bundled Clips with M2-15 (#37); the .blend is built locally from the pack (needs-local, [dev.md](dev.md#bundled-clips)) |
 | M2-9 | "Clean toon" look + optional outline | render | M1 | needs-local |
 | M2-10 | Research: EEVEE benchmark and shadow pass | render | M2-9 | needs-local |
 | M2-11 | Engine option: EEVEE or Cycles | render | M2-10 | |
@@ -91,7 +91,7 @@ Parallel waves: (1) M2-1, M2-6, M2-9, M2-12 · (2) M2-2, M2-10, M2-13 · (3) M2-
 
 ## Open questions (owner)
 
-1. Bundled clip set and who authors a mining clip (M2-6 → M2-8).
+1. Bundled clip set and mining: decided (seven UAL1 clips, procedural mining; [cc0-clips.md](cc0-clips.md#decided)).
 2. Mod `thumbnail.png` and a small "server copy": not in a milestone yet.
 3. Do locale files count in the multiplayer checksum? Unverified; treated as fixed.
 4. Configurable armor tiers (M2-tiers, #41).
