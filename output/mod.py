@@ -381,11 +381,11 @@ def locale_keys(spec: ModSpec) -> dict[str, dict[str, str]]:
     return {
         "entity-name": {
             character: name,
-            f"{character}-corpse": f"{name} corpse",
+            f"{character}-corpse": f"{name}'s remains",
         },
         "entity-description": {
             character: _cfg_text(spec.description) or name,
-            f"{character}-corpse": f"{name} corpse",
+            f"{character}-corpse": f"{name}'s remains",
         },
         "string-mod-setting": {
             setting: name,
