@@ -97,6 +97,22 @@ class FitJob:
                                     f"log: {log_path(self.frame_dir)}")
         return self.state
 
+    def alive(self) -> bool:
+        """The check is still running in a child this session started."""
+        return (self.poll() == RUNNING and self.process is not None
+                and self.process.poll() is None)
+
+    def end(self) -> None:
+        """Terminate the child (a newer check replaces it); a no-op once it has exited."""
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+        if self.pending:
+            self._end(FAILED, error="replaced by a newer fit check")
+
     def wait(self, timeout=None, interval: float = 0.2) -> str:
         """Poll until the check ends (tests); returns the state."""
         end = None if timeout is None else time.monotonic() + timeout
@@ -111,7 +127,7 @@ class FitJob:
 
 
 def start(frame_dir, job: dict, source, tiers=None, *, blend=None, scene=None, package=None,
-          binary=None, command=None) -> FitJob:
+          binary=None, command=None, previous=None) -> FitJob:
     """Start the fit check of a render that ``workers.start_render`` started (``job`` is its
     ``job.json`` data), unless ``fit.json`` holds a finished result with the same key; returns
     at once. ``source`` is the render's source token (string or function of the unit).
@@ -119,11 +135,19 @@ def start(frame_dir, job: dict, source, tiers=None, *, blend=None, scene=None, p
     The child is ``workers.child_command(binary, package, opens, [fit.json, "fit"])``: it opens
     nothing when the job has a render copy (it waits for it and opens it), else ``blend``.
     ``command(index, path)`` replaces that, for tests, as in ``workers.start_render``.
+
+    ``previous`` is the check the panel still follows, if any: with the same key and its
+    child still running it is returned as it is (no second child); otherwise its child is
+    ended, so two checkers never write ``fit.json`` at once.
     """
     frame_dir = Path(frame_dir)
     copy = job.get("render_copy")
     copy_key = copy["key"] if copy else workers.copy_tokens(source, scene)
     key = fit_key(copy_key, tiers)
+    if previous is not None:
+        if previous.key == key and previous.frame_dir == frame_dir and previous.alive():
+            return previous
+        previous.end()
     old = read(frame_dir)
     if old.get("key") == key and old.get("state") == DONE:
         found = FitJob(frame_dir, key)
@@ -161,15 +185,22 @@ def start(frame_dir, job: dict, source, tiers=None, *, blend=None, scene=None, p
     return FitJob(frame_dir, key, process)
 
 
+class Stopped(Exception):
+    """The render was stopped while the fit checker ran (the ``stop`` file appeared)."""
+
+
 def run_checker(request_path, check, open_copy=None, sleep=time.sleep) -> dict:
     """The fit checker (child side). With a render copy in the request, waits for it
     (``workers.wait_for_copy``, heartbeat kept, ``stop`` honoured) and calls
-    ``open_copy(path)``; then ``check(scene_name, tiers)`` returns the summary lines.
+    ``open_copy(path)``; then ``check(scene_name, tiers, stopped)`` returns the summary
+    lines. ``stopped()`` is true once the render's ``stop`` file exists: ``check`` calls it
+    between steps and raises :class:`Stopped`, so a stopped render takes its checker with it.
     Writes ``fit.json``: done with ``lines``, failed with ``error``, or stopped. Returns the
     final state."""
     path = Path(request_path)
     state = json.loads(path.read_text(encoding="utf-8"))
     key = state["key"]
+    stop_file = Path(state["frame_dir"]) / workers.STOP_FILE
 
     def save(**changes):
         current = workers._read_json(path, {}) or {}
@@ -177,6 +208,9 @@ def run_checker(request_path, check, open_copy=None, sleep=time.sleep) -> dict:
             return  # a newer fit check took the file over: leave it alone
         state.update(changes, pid=os.getpid(), beat=time.time())
         workers._write_json(path, state)
+
+    def stopped():
+        return stop_file.exists()
 
     save()
     try:
@@ -190,23 +224,36 @@ def run_checker(request_path, check, open_copy=None, sleep=time.sleep) -> dict:
             if open_copy is not None:
                 open_copy(found)
                 save()
-        lines = check(state.get("scene"), state.get("tiers"))
+        lines = check(state.get("scene"), state.get("tiers"), stopped)
         save(state=DONE, lines=list(lines))
+    except Stopped:
+        save(state=STOPPED, error="the render was stopped")
     except BaseException as exc:
         save(state=FAILED, error=f"{type(exc).__name__}: {exc}")
         raise
     return state
 
 
-def blender_checker(scene_name, tiers):
-    """``check`` for :func:`run_checker` inside Blender: ``fit.summary(fit.check(...))`` on
-    the open file's scene (the render copy, or the saved setup file)."""
+def blender_checker(scene_name, tiers, stopped=lambda: False):
+    """``check`` for :func:`run_checker` inside Blender: ``fit.summary`` of ``fit.steps``
+    on the open file's scene (the render copy, or the saved setup file), with ``stopped()``
+    looked at after each step (:class:`Stopped`)."""
     import bpy
 
     from . import fit
 
     scene = bpy.data.scenes[scene_name] if scene_name else bpy.context.scene
-    return fit.summary(fit.check(scene, tiers))
+    run = fit.steps(scene, tiers)
+    try:
+        while True:
+            try:
+                next(run)
+            except StopIteration as done:
+                return fit.summary(done.value)
+            if stopped():
+                raise Stopped
+    finally:
+        run.close()
 
 
 def blender_open_copy(path):

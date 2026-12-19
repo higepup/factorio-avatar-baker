@@ -274,6 +274,9 @@ def fit_checking() -> bool:
 
 
 def forget_fit() -> None:
-    """A newly loaded file has not been checked."""
+    """A newly loaded file has not been checked; a background check still running is ended
+    (nobody would read its result)."""
     global fit_job, fit_lines, fit_error, fit_progress
+    if fit_job is not None:
+        fit_job.end()
     fit_job, fit_lines, fit_error, fit_progress = None, None, None, None

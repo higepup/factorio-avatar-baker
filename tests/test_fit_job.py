@@ -30,8 +30,9 @@ def fake(monkeypatch):
     def command(index, path):
         return [sys.executable, FAKE_CHILD, path, str(index)]
 
-    def start(frame_dir, job, source, tiers=None):
-        found = fit_job.start(frame_dir, job, source, tiers, command=command)
+    def start(frame_dir, job, source, tiers=None, previous=None):
+        found = fit_job.start(frame_dir, job, source, tiers, command=command,
+                              previous=previous)
         started.append(found)
         return found
 
@@ -176,13 +177,46 @@ def test_stop_before_the_copy(tmp_path, fake, monkeypatch):
     job.wait(timeout=30, interval=0.05)
 
 
+def test_stop_during_the_check_ends_the_checker(tmp_path, fake, monkeypatch):
+    """A stopped (or killed) render takes its checker with it, also once the check runs."""
+    command, start = fake
+    monkeypatch.setenv("FAB_FAKE_FIT_GATE", str(tmp_path / "never"))
+    frames = tmp_path / "frames"
+    job = _render(frames, command)
+    found = start(frames, job.job, "src", ["mech"])
+    assert job.wait(timeout=60, interval=0.05)["state"] == workers.DONE  # copy opened
+    assert found.poll() == fit_job.RUNNING
+    job.stop(kill=True)
+    assert found.wait(timeout=30, interval=0.05) == fit_job.STOPPED
+    assert found.process.wait(timeout=10) == 0
+
+
+def test_previous_check_is_followed_or_ended(tmp_path, fake, monkeypatch):
+    """Render again while the last check runs: the same key follows it (no second child),
+    another key ends it first."""
+    command, start = fake
+    monkeypatch.setenv("FAB_FAKE_FIT_GATE", str(tmp_path / "never"))
+    frames = tmp_path / "frames"
+    job = _render(frames, command)
+    first = start(frames, job.job, "src", ["mech"])
+    assert job.wait(timeout=60, interval=0.05)["state"] == workers.DONE
+    assert start(frames, job.job, "src", ["mech"], previous=first) is first
+    other = start(frames, job.job, "src", None, previous=first)
+    assert other is not first and other.process is not None
+    assert first.process.poll() is not None and first.state == fit_job.FAILED
+    assert other.poll() == fit_job.RUNNING
+    render_ui.follow_fit(other)
+    render_ui.forget_fit()  # a file load: nobody reads the result, the child ends
+    assert other.process.wait(timeout=10) is not None
+
+
 def test_a_newer_check_takes_the_file_over(tmp_path):
     path = fit_job.fit_path(tmp_path)
     workers._write_json(path, {"state": fit_job.RUNNING, "key": "old", "frame_dir":
                                str(tmp_path), "scene": None, "tiers": None,
                                "render_copy": None})
 
-    def check(scene_name, tiers):
+    def check(scene_name, tiers, stopped):
         workers._write_json(path, {"state": fit_job.RUNNING, "key": "new"})
         return ["late"]
 

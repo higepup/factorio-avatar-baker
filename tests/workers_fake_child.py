@@ -11,7 +11,8 @@ With ``copy`` as the index it is the copy maker: it writes a small render copy h
 into each frame file, so a test sees which file the frames came from.
 
 With ``fit`` as the index (the first argument is then ``fit.json``) it is the fit checker:
-it waits until the file ``FAB_FAKE_FIT_GATE`` exists (when set), then reports one line naming
+it waits until the file ``FAB_FAKE_FIT_GATE`` exists (when set; a render ``stop`` ends the
+wait as a stop), then reports one line naming
 the tiers and the render copy's content it opened (or ``setup``), or fails when
 ``FAB_FAKE_FIT_FAIL`` is set.
 """
@@ -41,9 +42,11 @@ def main():
 
         opened = [b"setup"]
 
-        def check(scene_name, tiers):
+        def check(scene_name, tiers, stopped):
             gate = os.environ.get("FAB_FAKE_FIT_GATE")
             while gate and not Path(gate).exists():
+                if stopped():
+                    raise fit_job.Stopped
                 time.sleep(0.02)
             if os.environ.get("FAB_FAKE_FIT_FAIL"):
                 raise RuntimeError("fake fit failure")

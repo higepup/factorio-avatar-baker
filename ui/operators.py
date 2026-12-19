@@ -336,6 +336,8 @@ class FACTORIO_AVATAR_BAKER_OT_check_fit(bpy.types.Operator):
             return {"CANCELLED"}
         if event.type != "TIMER":
             return {"PASS_THROUGH"} if event.type in _FIT_PASS else {"RUNNING_MODAL"}
+        # Every window timer arrives as TIMER (smooth view's too): run a slice, but let the
+        # event through so another operator's timer isn't swallowed.
         deadline = time.perf_counter() + FIT_SLICE
         try:
             while True:
@@ -352,10 +354,21 @@ class FACTORIO_AVATAR_BAKER_OT_check_fit(bpy.types.Operator):
             self.report({"ERROR"}, f"Check Fit failed: {error}")
             return {"CANCELLED"}
         _redraw()
-        return {"RUNNING_MODAL"}
+        return {"PASS_THROUGH"}
+
+    def cancel(self, context):
+        """Blender ends the modal (a file is loaded, the window closes): put the scene back
+        while it still exists, and drop the timer."""
+        try:
+            self._steps.close()
+        except Exception:  # noqa: BLE001 - the old file's data may already be gone
+            pass
+        self._end(context)
 
     def _end(self, context):
-        context.window_manager.event_timer_remove(self._timer)
+        if self._timer is not None:
+            context.window_manager.event_timer_remove(self._timer)
+            self._timer = None
         render_ui.fit_progress = None
         _status(context, None)
         _redraw()
@@ -503,7 +516,7 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
             try:
                 render_ui.follow_fit(fit_job.start(
                     frame_dir, job.job, source, tiers, blend=blend, scene=scene.name,
-                    command=command))
+                    command=command, previous=render_ui.fit_job))
             except Exception as error:  # noqa: BLE001 - the check must never stop a render
                 render_ui.forget_fit()
                 render_ui.fit_error = str(error)

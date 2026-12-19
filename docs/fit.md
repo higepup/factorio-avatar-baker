@@ -55,7 +55,8 @@ The panel's Render calls `fit_job.start(frame_dir, job, source, tiers, blend=, s
 after `workers.start_render` and returns. The child, `child_command(binary, package, opens,
 [fit.json, "fit"])` (`workers.main` dispatches on `"fit"`), waits for the render copy like a
 worker (`workers.wait_for_copy`: heartbeat, `stop` honoured), opens it and runs
-`fit.summary(fit.check(scene, tiers))`. Without a render copy in the job (nothing left to
+`fit.steps(scene, tiers)` to the end (`blender_checker`), looking at the render's `stop` file
+after each step. Without a render copy in the job (nothing left to
 render) it opens the saved setup file instead. So Render checks what the workers render.
 
 `fit.json` in the frame folder is request and result: the parent writes `running` with
@@ -68,8 +69,12 @@ that finds another key in the file (a newer check took it over) stops writing.
 
 `FitJob.poll()` reads the file: `done` → `lines`; `failed`/`stopped` → `error`; a child that
 exited without a final state is `failed`. The panel's timer polls it (`ui.render.poll_fit`).
-The checker is not part of the render's lock or progress: it never fails or holds a render,
-and Stop doesn't kill it (only a stop while it still waits for the copy ends it).
+The checker is not part of the render's lock or progress: it never fails or holds a render.
+It doesn't outlive a stopped render: Stop (and Stop with kill) writes the `stop` file, and
+the checker ends `stopped` while it waits for the copy or within one step of the check.
+`start(..., previous=)` takes the check the panel follows: same key and child alive → that
+one is followed (no second child); otherwise its child is terminated first, so two checkers
+never write `fit.json` at once. `ui.render.forget_fit` (file load, Check Fit) ends it too.
 
 Put back afterwards: hide flags (viewport, render, eye) and shape key values of outfit
 objects and props, the armature's action and slot, every pose bone's transform (a pose set
@@ -81,7 +86,8 @@ would change the source token, and the next Render would re-render that animatio
 Check: `tests/test_fit_job.py` (fake children, no Blender: `start` returns while the result
 doesn't exist yet and the panel shows it only via `poll_fit`; reuse by key, a new key for
 other tiers or token; setup file without a copy; failure, failed copy, killed checker, stop
-before the copy; a newer check taking the file over; default command lines).
+before the copy and during the check; a running check followed or ended by the next start;
+a newer check taking the file over; default command lines).
 `tests/blender/fit_check.py` (headless: `steps` gives the same issues as `check`, one step
 per evaluation, and closing it halfway puts the scene back; the poses_check rig with a
 skinned tail weighted to the unmapped `Tail` bone; a long tail is reported for idle, north,

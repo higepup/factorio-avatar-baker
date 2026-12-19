@@ -20,5 +20,6 @@ Consequences: Render returns in well under a second; the warning arrives some se
 minute later, and may arrive after the render. One more Blender loads the render copy (RAM
 of one worker, for the length of the check). Render checks the render copy, i.e. what the
 workers render: objects stripped from it are not checked (they don't render). A failed or
-killed checker is a line in the panel, never a failed render. During Check Fit the viewport
+killed checker is a line in the panel, never a failed render; a stopped render stops its
+checker (the `stop` file, looked at between steps). During Check Fit the viewport
 shows the poses being checked and editing waits; the UI stalls for one evaluation at most.

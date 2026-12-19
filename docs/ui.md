@@ -95,8 +95,9 @@ changed):
 5. the crop-box fit check for the selected tiers, **in the background**
    ([decision 0033](decisions/0033-fit-check-off-the-ui-thread.md)):
    `render.fit_job.start` starts the fit checker on the render copy and returns at once
-   (a result with the same key is reused without a child); `ui.render.follow_fit` clears the
-   old lines. A failure to start is a warning; the render goes ahead either way;
+   (a result with the same key is reused without a child; `previous=ui.render.fit_job`: a
+   check still running with the same key is followed, one with another key is ended first);
+   `ui.render.follow_fit` clears the old lines. A failure to start is a warning; the render goes ahead either way;
 6. hands the job to a `RenderSession` (`ui/render.py`) and registers the `_tick` timer
    (every 0.5 s, persistent across file loads; redraws the 3D views). The timer also polls
    the fit check (`ui.render.poll_fit`) and keeps going until both the session and the
@@ -151,9 +152,12 @@ poll never looks at it.
   `FIT_SLICE` (0.1 s, at least one depsgraph evaluation), so Blender keeps drawing;
   `ui.render.fit_progress` = `(done, total)` and the Preview panel says "Checking the fit:
   12 / 53 poses (Esc stops)", the status bar too. Esc closes the generator (the scene is put
-  back) and cancels. Only view navigation events pass through (`_FIT_PASS`); every other
+  back) and cancels; so does `cancel` when Blender ends the modal itself (file load,
+  window closed). Only view navigation events pass through (`_FIT_PASS`), and `TIMER`
+  (every window timer has that type, so another operator's isn't swallowed); every other
   event is swallowed until it ends, since the scene is posed between slices and put back
-  at the end, so an edit would be lost. Greyed while one runs. `execute` (scripts,
+  at the end, so an edit would be lost. Greyed while one runs. Starting it ends Render's
+  background check (`ui.render.forget_fit`, also on file load). `execute` (scripts,
   headless, no window) runs the check in one go.
 - Results: the Preview panel shows a red box with one line per animation, e.g. "Tail
   sticks out of idle by up to 11 px (north)", or "Fits every crop box"; the Render panel one
