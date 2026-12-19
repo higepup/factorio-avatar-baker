@@ -44,6 +44,20 @@ def test_same_lua_keeps_version(tmp_path):
     assert mod.release_version(replace(SPEC, title="Other"), tmp_path) == ("1.4.2", None)
 
 
+def test_locale_change_keeps_version(tmp_path):
+    # A folder written with older locale text (the corpse used to be "<name> corpse"): the
+    # Lua is unchanged, so the version stays and the new locale is written under it.
+    mod.write_mod(replace(SPEC, version="1.4.2"), tmp_path)
+    locale = tmp_path / mod.LOCALE_PATH
+    old = locale.read_text(encoding="utf-8").replace("Nova's remains", "Nova corpse")
+    assert old != locale.read_text(encoding="utf-8")
+    locale.write_text(old, encoding="utf-8")
+    assert mod.release_version(SPEC, tmp_path) == ("1.4.2", None)
+    mod.write_mod(replace(SPEC, version="1.4.2"), tmp_path)
+    assert "Nova's remains" in locale.read_text(encoding="utf-8")
+    assert _version(tmp_path) == "1.4.2"
+
+
 def test_lua_change_bumps_minor(tmp_path):
     mod.write_mod(replace(SPEC, version="1.4.2"), tmp_path)
     assert mod.release_version(replace(SPEC, skin_id="other"), tmp_path) == ("1.5.0", "1.4.2")

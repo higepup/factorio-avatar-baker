@@ -327,6 +327,8 @@ def test_all_required_locale_keys_present(tmp_path):
         assert keys <= set(cfg[section]), section
         assert all(cfg[section][k] for k in keys)
     assert cfg["entity-name"]["character-nova"] == "Nova"
+    assert cfg["entity-name"]["character-nova-corpse"] == "Nova's remains"
+    assert cfg["entity-description"]["character-nova-corpse"] == "Nova's remains"
 
 
 def test_locale_values_are_one_line():
