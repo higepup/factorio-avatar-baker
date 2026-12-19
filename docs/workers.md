@@ -22,7 +22,7 @@ worker, by frames still missing; units with nothing missing get no worker, so fe
 |---|---|---|
 | `render.lock` | parent | job id, created time, worker count, pids. Exclusive create (`O_EXCL`) |
 | `<tier>/<animation>/stamp.json` | parent, at start | `{"version", "directions": {"<d>": key}}` |
-| `job.json` | parent | frame folder, engine, scene, source token per unit, units, each worker's share |
+| `job.json` | parent | frame folder, engine, quality, resolution, scene, source token per unit, units, each worker's share |
 | `workers/worker-<i>.json` | child | state, heartbeat (`beat`), pid, frames to do, rendered, skipped, current unit, error |
 | `workers/worker-<i>.log` | child's stdout + stderr | Blender's output, tracebacks |
 | `progress.json` | parent (`RenderJob.poll`) | below |
@@ -68,8 +68,12 @@ Any error before the children start releases the lock.
 
 ## Stamps (stale frames)
 
-`unit_key(unit, engine, source)` hashes `STAMP_VERSION`, the engine, the source token, the
-unit and its animation's contract values (frames, directions, loop, prop, crop boxes). At
+`unit_key(unit, engine, source, quality="FAST", resolution=1)` hashes `STAMP_VERSION`, the
+engine, the source token, the unit and its animation's contract values (frames, directions,
+loop, prop, crop boxes), plus the quality preset and resolution when they are not Fast / 1×
+(the settings every render used before presets, so those frames keep their stamps;
+[decision 0037](decisions/0037-quality-presets-and-resolution.md)). `start_render(...,
+quality=, resolution=)` passes them to `apply_stamps` and the children (`job.json`). At
 start, a unit whose stamp entry differs (or is missing) has all its frame files deleted;
 then the new key is recorded. Units outside the render keep their entries.
 
@@ -94,7 +98,7 @@ log files open.
 
 `main()` prints `FAB_WORKER_READY {json}`; with `<job.json> <index>` after the package it
 then runs `run_worker(job, index, blender_renderer(...))` on the job's scene (default: the
-file's active scene). With `<job.json> copy` it is the copy maker (`make_copy`); with
+file's active scene), at the job's engine, quality and resolution (missing: Fast, 1×). With `<job.json> copy` it is the copy maker (`make_copy`); with
 `<fit.json> fit` the fit checker (`fit_job.run_checker`, [fit.md](fit.md)). A job with a
 render copy: `run_worker` first waits for it (`wait_for_copy`, heartbeat kept, `stop`
 honoured), then `open_copy` opens it (`wm.open_mainfile`) and builds the renderer. Per frame of each unit in its share: stop if the `stop` file exists;
@@ -124,7 +128,8 @@ callback (the panel, [ui.md](ui.md#render)); `wait()` polls in a loop (tests).
 
 - `tests/test_workers.py` with `tests/workers_fake_child.py` (no Blender): resume after a
   kill, refusal in the same and in another session, dead-lock takeover, stamps, subsets,
-  failure, progress and ETA, the copy maker's heartbeat. The resume and render-copy tests
+  failure, progress and ETA, the copy maker's heartbeat, quality and resolution in the key
+  (Fast 1× hashing as before presets) and in `job.json`. The resume and render-copy tests
   don't race timers: the fake worker hangs at a set frame (`FAB_FAKE_HANG_AT`, half a frame
   written, then a `worker-<i>.hang` marker) and the fake copy maker waits for a gate file
   (`FAB_FAKE_COPY_GATE`); a test waits for that state, and for the children to exit
@@ -133,7 +138,8 @@ callback (the panel, [ui.md](ui.md#render)); `wait()` polls in a loop (tests).
   ([render-copy.md](render-copy.md#checks)).
 - `tests/blender/workers_check.py` with `workers_child.py`: two real child Blenders
   (`bpy` module or binary) render mech hover directions 0–1, are killed halfway and resume
-  without touching finished frames.
+  without touching finished frames; then one child renders a direction at 2× Best (frames
+  twice the crop box each way).
 
 *Unverified (needs-local):* `tests/test_workers.py` 10 runs in a row on Windows; Windows console windows and children outliving Blender, RAM
 and GPU sharing with many workers, speed on real avatars.

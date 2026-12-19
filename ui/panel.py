@@ -10,6 +10,8 @@ Buttons call the rig and motion operators and the panel's own (``ui/operators.py
 nothing is done here but drawing.
 """
 
+from pathlib import Path
+
 import bpy
 
 from ..contract.animations import TIERS
@@ -24,7 +26,7 @@ from ..rig.working_copy import copy_of
 from . import mapping
 from . import render as render_ui
 from .overlay import WM_OVERLAY
-from .props import SCENE_OUTPUT, SCENE_PREVIEW
+from .props import SCENE_OUTPUT, SCENE_PREVIEW, resolution_of
 
 CATEGORY = "Factorio"
 OPS = "factorio_avatar_baker"
@@ -284,15 +286,33 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
         column = layout.column(align=True)
         for name in ("character_name", "mod_name", "skin_id", "title"):
             column.prop(settings, name)
+        resolution = resolution_of(settings)
         try:
             spec = render_ui.mod_spec(settings.character_name, settings.mod_name,
-                                      settings.skin_id, settings.title)
+                                      settings.skin_id, settings.title, resolution)
         except ModError as error:
+            spec = None
             layout.label(text=str(error), icon="ERROR")
         else:
             layout.label(text=f"Mod {spec.name} · skin {spec.skin_id}", icon="PACKAGE")
         layout.prop(settings, "output_dir")
         layout.prop(settings, "workers")
+        row = layout.row()
+        row.prop(settings, "quality", expand=True)
+        row = layout.row()
+        row.prop(settings, "resolution", expand=True)
+        warning = ()
+        if spec is not None and settings.output_dir.strip():
+            mod_dir = Path(bpy.path.abspath(settings.output_dir)) / spec.name
+            warning = render_ui.resolution_warning(mod_dir, resolution)
+        if warning:
+            box = layout.box()
+            box.alert = True
+            column = box.column(align=True)
+            for index, line in enumerate(warning):
+                column.label(text=line, icon="ERROR" if index == 0 else "BLANK1")
+        elif resolution != 1:
+            layout.label(text="2× takes about 3× as long to render", icon="INFO")
         draw_fit(layout, short=True)  # a warning only: Render stays enabled
 
         session = render_ui.current

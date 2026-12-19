@@ -17,6 +17,12 @@ tokens are computed from the open setup file, never from the copy.
 
 `source(unit)` = sha256 of `FINGERPRINT_VERSION`, the three parts (32 hex digits).
 
+The render settings of the panel (engine, quality preset, resolution) are not in the source
+token: they live in `factorio_avatar_baker_output`, which the walk skips, and go into the
+stamp key next to it (`workers.unit_key`, [workers.md](workers.md#stamps-stale-frames)). So
+switching Fast/Best re-renders what is rendered next, and 2× renders into its own frame
+folder with its own stamps ([ui.md](ui.md)); neither changes a token or the render copy's key.
+
 **Shared.** A `Walker` starts at the scene and hashes each reached ID once, generically: every
 RNA property of the ID and of the structs it owns (arrays, enums, nested structs,
 collections). A pointer to another ID queues that ID (so only what the scene reaches counts:

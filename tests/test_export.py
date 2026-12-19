@@ -83,19 +83,20 @@ def test_foreign_or_broken_info_starts_over(tmp_path, info):
 def tiny(monkeypatch):
     """Contract animations at 2x3 px (shadow 4x3), so packing is quick."""
 
-    def tiny_layout(tier_id, name, layer):
+    def tiny_layout(tier_id, name, layer, resolution=1):
         a = anim.animation(tier_id, name)
         width = 4 if layer == anim.SHADOW else 2
-        return layout.sheet_layout(width, 3, a.frames, a.directions, max_px=40)
+        return layout.sheet_layout(width * resolution, 3 * resolution, a.frames, a.directions,
+                                   max_px=40 * resolution)
 
     monkeypatch.setattr(sheets, "layer_layout", tiny_layout)
     monkeypatch.setattr(mod, "layer_layout", tiny_layout)
     return tiny_layout
 
 
-def _write_tier(frame_dir: Path, tier_id: str, layer_layout, value: int):
+def _write_tier(frame_dir: Path, tier_id: str, layer_layout, value: int, resolution=1):
     for _t, name, layer, direction, frame in anim.iter_frames(tier_id):
-        lay = layer_layout(tier_id, name, layer)
+        lay = layer_layout(tier_id, name, layer, resolution)
         path = frame_dir / anim.frame_path(tier_id, name, direction, frame, layer)
         path.parent.mkdir(parents=True, exist_ok=True)
         px = np.full((lay.frame_height, lay.frame_width, 4), value, np.uint8)
@@ -139,3 +140,24 @@ def test_export_reports_lua_change(tmp_path, tiny):
     changed = export.export_mod(frames, mod_dir, replace(SPEC, skin_id="nova2"))
     assert changed.bumped and changed.previous_version == "1.0.0"
     assert changed.spec.version == "1.1.0" == _version(mod_dir)
+
+
+def test_resolution_switch_bumps_the_version(tmp_path, tiny):
+    """Frames rendered at 2× pack at 2× only; writing the mod at 2× after 1× changes the Lua,
+    so the version goes up, and the sheets are the 2× layout."""
+    one, two = tmp_path / "frames", tmp_path / "frames_2x"
+    mod_dir = tmp_path / "mod"
+    _write_tier(one, "none", tiny, 50)
+    _write_tier(two, "none", tiny, 60, resolution=2)
+    assert not export.export_mod(one, mod_dir, SPEC).bumped
+    spec2 = replace(SPEC, resolution=2)
+    with pytest.raises(sheets.SheetError):
+        export.export_mod(one, mod_dir, spec2)  # 1× frames are the wrong size
+    result = export.export_mod(two, mod_dir, spec2)
+    assert result.bumped and result.previous_version == "1.0.0"
+    assert _version(mod_dir) == "1.1.0"
+    assert sheets.check_sheets(mod.sheet_dir(mod_dir), resolution=2) == []
+    assert sheets.check_sheets(mod.sheet_dir(mod_dir)) != []
+    # Writing it again at 2× keeps the version.
+    assert not export.export_mod(two, mod_dir, spec2).bumped
+    assert _version(mod_dir) == "1.1.0"

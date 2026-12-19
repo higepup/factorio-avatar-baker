@@ -139,6 +139,30 @@ def main():
                 assert right > anchor_x + 40, (path, left, right, anchor_x)  # falls east
         print("rendered", tier_id, name, direction, frame, sorted(written))
 
+    # 2× resolution at the Best preset: frames twice the crop box each way, the avatar and
+    # its shadow where the 1× frame has them (scaled by 2).
+    frames2 = folder / "frames_2x"
+    anim = animation("none", "idle_with_gun")
+    written = passes.render_frame(scene, frames2, "none", "idle_with_gun", 0, 0,
+                                  quality=passes.BEST, resolution=2)
+    full = render_scene.full_box()
+    assert (scene.render.resolution_x, scene.render.resolution_y) == (2 * full.width,
+                                                                      2 * full.height)
+    for layer, path in written.items():
+        box = anim.boxes[layer]
+        rgba2 = read_png(path)
+        assert rgba2.shape == (2 * box.height, 2 * box.width, 4), (path, rgba2.shape)
+        rgba1 = read_png(frames / frame_path("none", "idle_with_gun", 0, 0, layer))
+        (l1, r1), (l2, r2) = alpha_columns(rgba1), alpha_columns(rgba2)
+        assert abs(l2 - 2 * l1) <= 3 and abs(r2 - 2 * r1) <= 3, (layer, l1, r1, l2, r2)
+        # Same coverage: the 2× alpha, averaged over 2×2 blocks, is close to the 1× alpha.
+        down = rgba2[:, :, 3].astype(float).reshape(box.height, 2, box.width, 2).mean((1, 3))
+        mean_diff = abs(down - rgba1[:, :, 3]).mean()
+        assert mean_diff < 12, (layer, mean_diff)
+        print("rendered 2x BEST", layer, rgba2.shape[:2], f"mean alpha diff {mean_diff:.2f}")
+    passes.setup(scene)  # back to 1×
+    assert (scene.render.resolution_x, scene.render.resolution_y) == (full.width, full.height)
+
     # Settings and visibility are put back; no temp files left.
     assert scene.cycles.samples == 77 and scene.cycles.max_bounces == 9
     assert not catcher.hide_render

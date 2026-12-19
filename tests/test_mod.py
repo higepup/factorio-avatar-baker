@@ -120,6 +120,22 @@ def test_only_name_and_skin_id_reach_the_lua():
     assert '"other"' in lua and "__other-character__/" in lua
 
 
+def test_resolution_reaches_the_lua():
+    """2×: twice the pixels, half the scale, the same shift (tiles); more files where a
+    layer no longer fits one 8192 px sheet."""
+    one, two = mod.animations_lua(SPEC), mod.animations_lua(replace(SPEC, resolution=2))
+    assert one != two
+    assert "scale = 0.5," in one and "scale = 0.25," not in one
+    assert "scale = 0.25," in two and "scale = 0.5," not in two
+    assert re.findall(r"shift = \{[^}]*\}", one) == re.findall(r"shift = \{[^}]*\}", two)
+    widths = [int(w) for w in re.findall(r"width = (\d+),", one)]
+    assert [int(w) for w in re.findall(r"width = (\d+),", two)] == [2 * w for w in widths]
+    assert _named_files(two) == {
+        str(p) for t in anim.TIERS for a in t.animations for layer in a.layers
+        for p in sheets.sheet_paths(t.id, a.name, layer, 2)}
+    assert "running_with_gun-main-2.png" in "".join(_named_files(two))
+
+
 # --- Lua content -------------------------------------------------------------------------
 
 
@@ -171,10 +187,10 @@ def test_split_layer_uses_filenames(monkeypatch):
     split = layout.sheet_layout(160, 192, 22, 40, max_px=4096)
     assert split.split
 
-    def fake(tier_id, animation_name, layer, _real=layout.layer_layout):
+    def fake(tier_id, animation_name, layer, resolution=1, _real=layout.layer_layout):
         if (tier_id, animation_name) == ("mech", "running_with_gun"):
             return split
-        return _real(tier_id, animation_name, layer)
+        return _real(tier_id, animation_name, layer, resolution)
 
     monkeypatch.setattr(mod, "layer_layout", fake)
     monkeypatch.setattr(sheets, "layer_layout", fake)
@@ -354,6 +370,9 @@ def test_locale_values_are_one_line():
         {"version": "1.0"},
         {"title": " "},
         {"character_name": ""},
+        {"resolution": 3},
+        {"resolution": 0},
+        {"resolution": True},
     ],
 )
 def test_rejects_bad_specs(change):

@@ -14,6 +14,7 @@ Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/pa
 import importlib.util
 import math
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
@@ -46,8 +47,8 @@ class Recorder:
 
     row = column = box = split = _child
 
-    def label(self, **_kwargs):
-        pass
+    def label(self, **kwargs):
+        self.log.append(("label", kwargs.get("text", "")))
 
     def separator(self, **_kwargs):
         pass
@@ -103,10 +104,12 @@ def main():
     package.register()
     from factorio_avatar_baker.motion.actions import Rig
     from factorio_avatar_baker.motion.props import GUN_HOLD, SCENE_ACTIONS
+    from factorio_avatar_baker.output.mod import write_mod
     from factorio_avatar_baker.render import scene as render_scene
     from factorio_avatar_baker.rig.bone_map import SCENE_ARMATURE
     from factorio_avatar_baker.ui import panel
-    from factorio_avatar_baker.ui.props import SCENE_PREVIEW
+    from factorio_avatar_baker.ui import render as render_ui
+    from factorio_avatar_baker.ui.props import SCENE_OUTPUT, SCENE_PREVIEW
 
     scene = bpy.context.scene
     errors = []
@@ -151,6 +154,25 @@ def main():
     check(GUN_HOLD in drawn, "no gun hold choice in the Animations panel")
     hold = getattr(getattr(scene, SCENE_ACTIONS), GUN_HOLD)
     check(hold == "pistol", f"gun hold default {hold!r}")
+
+    # --- quality and resolution: defaults Fast and 1×; a switch from a written mod warns ---
+    output = getattr(scene, SCENE_OUTPUT)
+    check({"quality", "resolution"} <= drawn, "no quality / resolution rows in Render")
+    check((output.quality, output.resolution) == ("FAST", "1"),
+          f"defaults {output.quality!r}, {output.resolution!r}")
+
+    def labels():
+        return [e[1] for e in draw_all(panel, bpy.context) if e[0] == "label"]
+
+    mods = Path(tempfile.mkdtemp(prefix="fab_panel_mods_"))
+    output.character_name, output.output_dir = "Nova", str(mods)
+    check(not any("version goes up" in t for t in labels()), "warning before any mod")
+    write_mod(render_ui.mod_spec("Nova"), mods / "nova-character")
+    check(not any("version goes up" in t for t in labels()), "warning at the same resolution")
+    output.resolution = "2"
+    check(any("version goes up" in t for t in labels()), f"no 2× warning: {labels()}")
+    output.resolution = "1"
+    output.character_name, output.output_dir = "", "//factorio_mods"
 
     # --- preview without an armature is refused ------------------------------------------
     try:

@@ -30,8 +30,8 @@ re-render only what they changed.
 - **Engine:** the default is whichever of EEVEE and Cycles renders the full sprite set
   faster on the owner's machine at equal sprite quality, measured by the EEVEE benchmark
   (#32). The other engine stays available as an option.
-- **Resolution and quality:** 2× resolution is a user option. The default resolution
-  (1× or 2×) and the Fast/Best presets are chosen from measured render times; 2× costs
-  about 3× render time in the prototype, so 1× is the expected default. 2× changes the
-  contract scale, so switching it changes the Lua and bumps the mod version; the panel
-  says so.
+- **Resolution and quality:** the default is **1×** resolution with the **Fast** preset,
+  chosen from measured render times (speed sets the default): a full 1× Fast render
+  already takes about 1.8 h on the owner's PC, and 2× costs about 3× that. **2×**
+  resolution and the **Best** preset are options in the panel. 2× changes the contract
+  scale, so switching it changes the Lua and bumps the mod version; the panel says so.

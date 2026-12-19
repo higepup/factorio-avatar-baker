@@ -159,3 +159,23 @@ def test_frame_paths_are_unique_and_complete():
     mech = sum(len(a.layers) * a.directions * a.frames for a in anim.tier("mech").animations)
     assert len(frames) == 3 * ground + mech
     assert len(list(anim.iter_frames("mech"))) == mech
+
+
+# --- resolution ----------------------------------------------------------------------------
+
+
+def test_box_scaled_and_resolution():
+    cam = camera
+    box = anim.Box(-64, -144, 64, 32)
+    assert box.scaled(2) == anim.Box(-128, -288, 128, 64)
+    assert box.scaled(1) == box
+    idle = anim.animation("none", "idle")
+    assert idle.box(anim.MAIN) == idle.boxes[anim.MAIN]
+    assert idle.box(anim.MAIN, 2) == idle.boxes[anim.MAIN].scaled(2)
+    assert cam.RESOLUTIONS == (1, 2) and cam.DEFAULT_RESOLUTION == 1
+    assert cam.sprite_scale() == cam.SPRITE_SCALE == 0.5
+    assert cam.sprite_scale(2) == 0.25
+    assert cam.pixels_per_metre(2) == 2 * cam.PIXELS_PER_METRE
+    for bad in (0, 3, 1.5, True, "2"):
+        with pytest.raises(ValueError):
+            cam.check_resolution(bad)

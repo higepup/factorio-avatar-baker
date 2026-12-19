@@ -134,10 +134,11 @@ def tiny(monkeypatch):
     """Contract animations at 2x3 px (shadow 4x3) and a 40 px limit: fast, and every
     layer wraps and splits into several files."""
 
-    def tiny_layout(tier_id, name, layer):
+    def tiny_layout(tier_id, name, layer, resolution=1):
         a = anim.animation(tier_id, name)
         width = 4 if layer == anim.SHADOW else 2
-        return layout.sheet_layout(width, 3, a.frames, a.directions, max_px=40)
+        return layout.sheet_layout(width * resolution, 3 * resolution, a.frames, a.directions,
+                                   max_px=40 * resolution)
 
     monkeypatch.setattr(sheets, "layer_layout", tiny_layout)
     return tiny_layout

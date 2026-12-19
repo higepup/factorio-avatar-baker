@@ -6,6 +6,10 @@ this module decides nothing about them.
 
 ## Names
 
+Every function takes `resolution=1` (`contract.camera.RESOLUTIONS`): frames and sheets are
+sized by `layer_layout(..., resolution)`, so frames pack only at the resolution they were
+rendered at (a wrong size is a `SheetError`), and `check_sheets` checks one resolution.
+
 `sheet_paths(tier, animation, layer)` → `<tier>/<animation>-<layer>.png`, or for a split
 layer `<tier>/<animation>-<layer>-1.png`, `-2.png`, ... in `filenames` order. Relative to
 the mod's sheet folder (`mod.sheet_dir(mod_dir)`, i.e. `graphics/`); the Lua writer
