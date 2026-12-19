@@ -294,3 +294,86 @@ def assign_action(armature, action):
         slots = animation_data.action_suitable_slots
         if slots:
             animation_data.action_slot = slots[0]
+
+
+# --- the file's own pose -------------------------------------------------------------------
+
+#: Custom property on the armature object: the file's own pose, ``{bone: {channel: [v]}}``,
+#: written by :func:`restore_file_pose`. It remembers what a played action overwrote.
+FILE_POSE = "fab_file_pose"
+#: Pose-bone transform channels an action can key; reset to the file's pose between actions.
+POSE_CHANNELS = ("location", "rotation_quaternion", "rotation_euler", "rotation_axis_angle",
+                 "scale")
+
+
+def action_fcurves(action):
+    """Every F-curve of a (slotted) action: layers → strips → channelbags."""
+    curves = []
+    for layer in getattr(action, "layers", ()):
+        for strip in layer.strips:
+            for bag in getattr(strip, "channelbags", ()):
+                curves.extend(bag.fcurves)
+    return curves
+
+
+def bone_channel(data_path):
+    """``(bone name, channel)`` of a pose-bone transform data path, else ``(None, None)``."""
+    prefix = 'pose.bones["'
+    if not data_path.startswith(prefix):
+        return None, None
+    end = data_path.find('"]', len(prefix))
+    if end < 0:
+        return None, None
+    channel = data_path[end + 3:]
+    if channel not in POSE_CHANNELS:
+        return None, None
+    return data_path[len(prefix):end].replace('\\"', '"'), channel
+
+
+def keyed_channels(action) -> set:
+    """``{(bone, channel, index)}``: the pose-bone transform channels ``action`` keys."""
+    keyed = set()
+    for fcurve in action_fcurves(action) if action is not None else ():
+        bone, channel = bone_channel(fcurve.data_path)
+        if bone is not None:
+            keyed.add((bone, channel, fcurve.array_index))
+    return keyed
+
+
+def file_pose(armature) -> dict:
+    """The file's own pose: ``{bone: {channel: [values]}}`` for every pose bone.
+
+    The current values, except where the action assigned to the armature (left by Preview
+    Pose or a render) keys a channel: that value is the action's, so the one remembered in
+    :data:`FILE_POSE` counts (the current one if nothing is remembered). Reads only.
+    """
+    data = armature.animation_data
+    keyed = keyed_channels(data.action) if data is not None else set()
+    stored = armature.get(FILE_POSE)
+    stored = stored.to_dict() if hasattr(stored, "to_dict") else {}
+    pose = {}
+    for pose_bone in armature.pose.bones:
+        saved = stored.get(pose_bone.name, {})
+        channels = {}
+        for channel in POSE_CHANNELS:
+            values = [float(v) for v in getattr(pose_bone, channel)]
+            remembered = saved.get(channel)
+            if remembered is not None and len(remembered) == len(values):
+                for index in range(len(values)):
+                    if (pose_bone.name, channel, index) in keyed:
+                        values[index] = float(remembered[index])
+            channels[channel] = values
+        pose[pose_bone.name] = channels
+    return pose
+
+
+def restore_file_pose(armature) -> dict:
+    """Put every pose channel back to the file's own pose (:func:`file_pose`) and remember
+    it on the armature (:data:`FILE_POSE`), so the next action plays from it: channels the
+    next action doesn't key show the file's pose, whatever played before."""
+    pose = file_pose(armature)
+    armature[FILE_POSE] = pose
+    for pose_bone in armature.pose.bones:
+        for channel, values in pose[pose_bone.name].items():
+            setattr(pose_bone, channel, values)
+    return pose

@@ -8,8 +8,10 @@ from a file, built-in poses and a render scene, saved as a working copy. Then:
   the file, after Preview Pose (which turns the armature, sets an action, the timeline and
   a look) and after changing the mod name and title;
 - changed: a shape key's points, a shape-key value (no look saved), a saved outfit (only
-  its tier), a picked action and one of its keys (only that animation), the texture file,
-  the material colour and the bone map each give new tokens to exactly the units they show.
+  its tier), a picked action and one of its keys (only that animation), the file's tail
+  pose (only the animations whose action doesn't key the tail), the texture file, the
+  material colour and the bone map each give new tokens to exactly the units they show;
+- a value Preview Pose's action left on a channel it keys is not the file's pose.
 
 Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/fingerprint_check.py
 (or with a Python that has the ``bpy`` module). tests/test_blender.py runs it under pytest.
@@ -24,6 +26,7 @@ import traceback
 from pathlib import Path
 
 import bpy
+from mathutils import Quaternion
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -45,6 +48,7 @@ def main():
     poses_check = load("fab_poses_check", HERE / "poses_check.py")
     passes_check = load("fab_passes_check", HERE / "passes_check.py")
     from factorio_avatar_baker.motion import poses
+    from factorio_avatar_baker.motion.actions import FILE_POSE, action_fcurves, write_curves
     from factorio_avatar_baker.motion.props import SCENE_ACTIONS
     from factorio_avatar_baker.render import fingerprint, look, workers
     from factorio_avatar_baker.render import scene as render_scene
@@ -53,6 +57,7 @@ def main():
 
     package.register()
     assert {SCENE_OUTPUT, SCENE_PREVIEW, SCENE_ACTIONS} == fingerprint.SCENE_SETTINGS
+    assert fingerprint._FILE_POSE == FILE_POSE
     folder = Path(os.environ.get("FAB_TEST_DIR") or tempfile.mkdtemp(prefix="fab_print_"))
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -165,10 +170,33 @@ def main():
     assert run_units
     pick = tokens()[0]
     assert changed(values, pick) == run_units, "picking an action"
-    fcurve = fingerprint.action_fcurves(picked)[0]
+    fcurve = action_fcurves(picked)[0]
     fcurve.keyframe_points[0].co.y += 0.3
     keyed = tokens()[0]
     assert changed(pick, keyed) == run_units, "a key of the picked action"
+
+    # --- the file's pose: the animations whose action leaves the channel unkeyed ---------------
+    wag = bpy.data.actions.new("Tail wag")
+    slot = wag.slots.new(id_type="OBJECT", name=rig.name)
+    tail = rig.pose.bones["Tail"]
+    assert tail.rotation_mode == "QUATERNION"
+    write_curves(wag, slot, {('pose.bones["Tail"].rotation_quaternion', i):
+                             ("Tail", [(1.0, v), (10.0, v)]) for i, v in enumerate((1, 0, 0, 0))})
+    idle = poses.SHARED.get("idle", "idle")
+    setattr(getattr(scene, SCENE_ACTIONS), idle, wag)
+    idle_units = {u for u in units if poses.SHARED.get(u.animation, u.animation) == idle}
+    assert idle_units and not idle_units & run_units
+    wagged = tokens()[0]
+    assert changed(keyed, wagged) == idle_units, "picking the tail action"
+    tail.rotation_quaternion = Quaternion((1.0, 0.0, 0.0), 0.4)
+    tail_posed = tokens()[0]
+    assert changed(wagged, tail_posed) == set(units) - idle_units, "the file's tail pose"
+    # Preview Pose's action is still assigned: what it left on the channels it keys isn't the
+    # file's pose (the remembered one is).
+    assert rig.animation_data.action.get("fab_builtin") and rig.get(FILE_POSE) is not None
+    rig.pose.bones["mixamorig:Spine"].rotation_quaternion = Quaternion((0.0, 1.0, 0.0), 0.3)
+    assert changed(tail_posed, tokens()[0]) == set(), "a keyed channel's leftover value"
+    keyed = tail_posed
 
     # --- texture file, material, bone map -----------------------------------------------------
     time.sleep(0.05)
