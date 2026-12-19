@@ -15,9 +15,9 @@
 | Bones | one row per required bone: green found, red missing, a dropdown each | `set_bone(humanoid_bone)` (ui) |
 | Optional Bones (in Bones, closed) | the same rows for the optional bones (plain when unmapped) | `set_bone` |
 | Outfits | one row per contract tier, a tick when saved | `save_outfit`, `load_outfit` (ui); Load is greyed when neither the tier nor No armor is saved |
-| Animations | one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (`Scene.factorio_avatar_baker_actions`; empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
+| Animations | "Built-in gun hold" Pistol / Rifle buttons (`gun_hold` on `Scene.factorio_avatar_baker_actions`, default Pistol; [motion.md](motion.md#gun-hold)), then one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
 | Preview | tier, animation, facing, frame | `preview_pose` (ui) |
-| Render | character, mod name, skin id, title, output folder, workers; the resulting mod and skin id; Render Everything, Render per tier, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod` (ui) |
+| Render | character, mod name, skin id, title, output folder, workers; the resulting mod and skin id; Render Everything, Render per tier, Write Mod and Export Zip, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod`, `export_zip` (ui) |
 
 All ids are under `factorio_avatar_baker.`. The panel draws the rig and motion operators;
 it never re-implements them.
@@ -80,14 +80,16 @@ changed):
 
 1. refuses while a session is busy, with invalid names (below), outside the working copy
    (decision 0007), without an armature or with missing required bones;
-2. **saves when needed** (the children read the saved file): `file_changed()`
+2. **saves when needed** (the render copy is made from the saved file): `file_changed()`
    (`bpy.data.is_dirty`) or no render scene yet → `render.scene.build`, then `save_mainfile`;
 3. `fingerprint.unit_sources(scene)`: a content hash per tier and animation, not the file, so
    a save that changes nothing visible (Ctrl+S, Preview Pose, names) keeps every frame and
    only missing ones render (resume); a changed mesh, material, texture file, rig or render
    setting discards the selected units' frames, a changed outfit or action only its tier's
    or animation's ([fingerprint.md](fingerprint.md));
-4. `start_render(<copy>_frames/, select_units(tiers), workers, ...)`. On `RenderBusy` it
+4. `start_render(<copy>_frames/, select_units(tiers), workers, ..., copy=True)`: the workers
+   open a stripped render copy, never the setup file, which stripping never changes
+   ([render-copy.md](render-copy.md)). On `RenderBusy` it
    attaches to a render an earlier Blender session left running and follows it;
 5. hands the job to a `RenderSession` (`ui/render.py`) and registers the `_tick` timer
    (every 0.5 s, persistent across file loads; redraws the 3D views).
@@ -96,12 +98,21 @@ changed):
 `output.export.export_mod(frames, <output>/<mod name>, spec)` in a thread (no Blender data
 touched), so Blender stays usable; it ends DONE (message names the folder and version, and
 says loudly when the Lua changed and the version went up), STOPPED (Render resumes) or
-FAILED (the worker's error and its log file, or the export error, e.g. a partly rendered
+FAILED (the worker's error and its log file, or "making the render copy failed" and
+`render-copy.log`, or the export error, e.g. a partly rendered
 tier). The session lives in Python only, never in scene properties, so following a render
 never marks the file changed. One session at a time (`render.busy()`).
 
 `stop_render`: `job.stop()` (children stop after their current frame). `write_mod`: packs the
 frames already there and writes the mod without rendering (a title change needs no render).
+
+`export_zip` ([decision 0028](decisions/0028-deterministic-mod-zip.md)): Blender's export file
+dialog (`ExportHelper`, `.zip`), defaulting to `<name>_<version>.zip` next to the working copy
+(not in the output folder, which may be Factorio's mods folder, where a zip and a folder of
+the same mod clash). Refused while a render or packing runs, with invalid names, or when the
+mod folder has no `info.json` of that mod ("write the mod first"). Runs
+`output.export.export_zip` on the mod folder as last written, in the main thread (a few MB of
+sheets), and reports the zip and its `<name>_<version>` folder.
 
 Rendering one tier repacks every tier from the frame folder (unrendered tiers get copies or
 stand-ins, [sheets.md](sheets.md#unrendered-tiers)) and writes the mod at the version
@@ -150,9 +161,11 @@ frames as the animation (`tests/test_ui_preview.py`). Blender wraps playback fro
 
 Checks: `tests/blender/render_panel_check.py` (headless end to end: the test rig as a
 working copy with every mech frame but hover already rendered and stamped; Render on mech
-resumes with two real child Blenders, the timer callback is run by hand, the mod's sheets
+resumes with two real child Blenders from the render copy (the setup file's bytes stay the
+same, the copy is reused next time), the timer callback is run by hand, the mod's sheets
 pass `check_sheets`; a second Render is refused, Stop stops; rendering the tier again keeps
-info.json's version and every Lua byte; Write Mod after a title change too; a file
+info.json's version and every Lua byte; Write Mod after a title change too; Export Zip
+gives a `<name>_<version>/` zip with the hover sheet, twice byte-identical; a file
 with unsaved but invisible changes is saved and keeps its frames; a material change starts
 them over). Headless `bpy.data.is_dirty` doesn't follow edits as the UI
 does (Python writes push no undo step), so the check replaces `operators.file_changed`. `tests/test_ui_render.py` (no Blender: names, time
@@ -170,5 +183,6 @@ fixes kept after save and reopen; passes with `bpy` 4.5 and 5.1), `tests/test_ui
 *Unverified (`needs-local`):* drawing in a real sidebar (row colours, the bone search
 dropdown, greyed Render with its tooltip, hint links opening the browser), a real VRM and
 PMX avatar mapped and fixed, file dialogs of Find Textures and Import Clips, camera view and Space playback on 4.5 and 5.1 with a real avatar; the progress
-bar updating and Blender staying usable during a render and while packing; a real avatar's
-mod loading and playing in Factorio 2.1 with skins-factored 1.4.0.
+bar updating and Blender staying usable during a render and while packing; Export Zip's file
+dialog; a real avatar's mod, as a folder and as the exported zip, loading and playing in
+Factorio 2.1 with skins-factored 1.4.0.

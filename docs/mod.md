@@ -1,4 +1,4 @@
-# Mod folder (`output/mod.py`)
+# Mod folder and zip (`output/mod.py`, `export.py`)
 
 Writes the text files of a one-skin skins-factored mod ([factorio.md](factorio.md#skins-factored)).
 No bpy. Sheets are written separately by `output/sheets.py` ([sheets.md](sheets.md)) into the
@@ -37,6 +37,8 @@ unless `skins_factored.schema_version == 2`.
 Locale (`[section] key`): `[entity-name]` and `[entity-description]` for `character-<id>` and
 `character-<id>-corpse`; `[string-mod-setting]` and `[string-mod-setting-description]` for
 `skins-factored-selected-skin-<id>`. Values are one line; line breaks become `\n`.
+The corpse's name and description are both `<character name>'s remains` (e.g. `Nova's remains`).
+Locale is not Lua, so changing its wording never bumps the [version](#version).
 
 ## Vanilla smoke
 
@@ -85,8 +87,24 @@ previous_version)`: picks the version, packs every tier (`sheets.build_sheets`, 
 first means the Lua is only written once every sheet passed `check_sheets`. `progress(path)`
 is called per sheet. No bpy: the panel runs it in a thread.
 
+## Zip (`output/export.py`)
+
+[Decision 0028](decisions/0028-deterministic-mod-zip.md). `export_zip(mod_dir, zip_path,
+name=None) -> ZipExport(zip_path, folder, names)` zips a written mod folder:
+
+- one top folder `<name>_<version>` (`mod.written_folder_name`, read from the folder's
+  `info.json`; `ModError` when it is missing, invalid, or names another mod than `name`);
+- entry names with `/` only, a folder entry before its contents, sorted by path parts;
+- every entry dated 1980-01-01 00:00 with Unix permissions 0644 / 0755, PNGs stored, the rest
+  deflated (level 6), so the same files give a byte-identical zip;
+- hidden names, `*.tmp` (atomic-write leftovers) and `*.zip` are left out, as are symlinks;
+- written to `<zip>.tmp` and moved into place; a `zip_path` inside the mod folder is refused.
+
+It zips what is on disk: run `export_mod` / `write_mod` first. `tests/test_export_zip.py`
+checks the folder name, the paths and the bytes.
+
 ## Not done here
 
-Zip export, install to Factorio (later).
+Install to Factorio (later).
 `tests/test_mod.py` runs the Lua against a stub skins-factored and a stand-in `data.raw` when
-`lupa` is installed; loading the mod in Factorio is `needs-local`.
+`lupa` is installed; loading the mod (folder or zip) in Factorio is `needs-local`.

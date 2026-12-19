@@ -11,6 +11,7 @@ Files go to $FAB_TEST_DIR, or a new temp folder.
 """
 
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -37,14 +38,23 @@ def load(name, path, package=False):
 
 
 def child_command(blend):
+    """``command(index, job)`` for ``workers.start_render``. As in the extension, with a
+    render copy only the copy maker opens ``blend``; a worker opens the copy itself."""
     binary = bpy.app.binary_path
+
+    def opens(index, job):
+        copy = json.loads(Path(job).read_text(encoding="utf-8")).get("render_copy")
+        return [blend] if not copy or str(index) == "copy" else []
+
     if binary and "python" not in Path(binary).name.lower():
         def command(index, job):
-            return [binary, "-b", blend, "--factory-startup", "--python-exit-code", "1",
-                    "--python", CHILD, "--", PACKAGE, job, str(index)]
+            return [binary, "-b", *opens(index, job), "--factory-startup",
+                    "--python-exit-code", "1", "--python", CHILD, "--", PACKAGE, job,
+                    str(index)]
     else:  # the bpy module: the child is this Python
         def command(index, job):
-            return [sys.executable, CHILD, blend, "--", PACKAGE, job, str(index)]
+            return [sys.executable, CHILD, *opens(index, job), "--", PACKAGE, job,
+                    str(index)]
     return command
 
 

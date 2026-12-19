@@ -8,10 +8,13 @@ directions) is written beforehand as an earlier render of this very file would h
 it: transparent frames at crop-box size, stamped with the file's key. Render on the mech
 tier then resumes: two child Blenders (workers_child.py) render only the hover frames.
 
-Checks: the file isn't saved again (unchanged), the render follows the timer to the mod
+Checks: the file isn't saved again (unchanged) and the workers render from the render copy
+without touching it (its bytes are the same after), the copy is reused while nothing
+visible changes, the render follows the timer to the mod
 folder, every sheet passes ``check_sheets``, a second Render is refused while busy, Stop
 stops, and rendering the tier again (some frames deleted) leaves info.json's version and
-every Lua file byte-identical. Write Mod after a title change keeps them too. A file with
+every Lua file byte-identical. Write Mod after a title change keeps them too; Export Zip
+zips that folder as ``<name>_<version>/`` (twice: same bytes). A file with
 unsaved changes that change nothing visible is saved and keeps its frames; a visible change
 (a material) makes them start over (stopped at once).
 
@@ -65,7 +68,7 @@ def main():
     from factorio_avatar_baker.contract.animations import animation, tier
     from factorio_avatar_baker.output import mod, sheets
     from factorio_avatar_baker.output.png import encode_png
-    from factorio_avatar_baker.render import fingerprint, workers
+    from factorio_avatar_baker.render import fingerprint, render_copy, workers
     from factorio_avatar_baker.render import scene as render_scene
     from factorio_avatar_baker.ui import operators
     from factorio_avatar_baker.ui import render as render_ui
@@ -119,6 +122,7 @@ def main():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(blanks[size])
     mtime = os.stat(blend).st_mtime_ns
+    setup_bytes = Path(blend).read_bytes()
 
     # --- render the mech tier ---------------------------------------------------------------
     assert bpy.ops.factorio_avatar_baker.render(tier="mech") == {"FINISHED"}
@@ -131,8 +135,14 @@ def main():
         assert result == {"CANCELLED"}, result
     except RuntimeError:
         pass
+    assert session.job.copy_process is not None, "no render copy made"
     session = follow(render_ui, operators)
     assert session.phase == render_ui.DONE, session.status()
+    # The workers rendered from the render copy; the setup file is byte for byte the same.
+    assert Path(blend).read_bytes() == setup_bytes, "the setup file changed"
+    copy = render_copy.copy_path(frame_dir)
+    assert session.progress["render_copy"]["state"] == workers.DONE, session.progress
+    copy_mtime = copy.stat().st_mtime_ns
     hover = [u for u in workers.select_units(tiers=["mech"], animations=[HOVER])]
     rendered = sum(w["rendered"] for w in session.progress["workers"])
     assert rendered == sum(u.frames() for u in hover) == 40, session.progress
@@ -174,6 +184,8 @@ def main():
     session = follow(render_ui, operators)
     assert session.phase == render_ui.DONE, session.status()
     assert 3 <= sum(w["rendered"] for w in session.progress["workers"]) <= 11
+    assert session.progress["render_copy"]["reused"], "an unchanged setup made a new copy"
+    assert copy.stat().st_mtime_ns == copy_mtime
     assert not session.result.bumped
     info = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))
     assert info["version"] == "1.0.0", info
@@ -190,6 +202,25 @@ def main():
     assert (info["version"], info["title"]) == ("1.0.0", "Renamed"), info
     assert lua() == first_lua
     assert not workers.render_running(frame_dir)
+
+    # --- Export Zip: the written folder as <name>_<version>/, the same bytes twice -----------
+    import zipfile
+
+    zip_path = folder / "shared" / "test-bot-character_1.0.0.zip"
+    assert bpy.ops.factorio_avatar_baker.export_zip(filepath=str(zip_path)) == {"FINISHED"}
+    with zipfile.ZipFile(zip_path) as archive:
+        names = archive.namelist()
+        assert archive.testzip() is None
+        assert {n.split("/")[0] for n in names} == {"test-bot-character_1.0.0"}, names[:5]
+        assert "test-bot-character_1.0.0/info.json" in names
+        assert archive.read("test-bot-character_1.0.0/data.lua") == first_lua["data.lua"]
+        hover_name = "test-bot-character_1.0.0/graphics/" + str(
+            sheets.sheet_paths("mech", HOVER, "main")[0])
+        assert hover_name in names, hover_name
+    first_zip = zip_path.read_bytes()
+    assert bpy.ops.factorio_avatar_baker.export_zip(filepath=str(zip_path)) == {"FINISHED"}
+    assert zip_path.read_bytes() == first_zip
+    print(f"zipped {len(names)} entries to {zip_path}")
 
     # --- a file with unsaved changes is saved first; nothing visible changed: frames kept -----
     changed[0] = True

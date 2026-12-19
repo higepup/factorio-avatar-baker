@@ -48,6 +48,7 @@ __all__ = [
     "sheet_dir",
     "text_files",
     "write_mod",
+    "written_folder_name",
 ]
 
 #: Factorio version the mod is made for (info.json ``factorio_version``).
@@ -145,6 +146,27 @@ class ModSpec:
 def mod_folder_name(spec: ModSpec) -> str:
     """``<name>_<version>``: the folder name Factorio expects inside a zip."""
     return f"{spec.name}_{spec.version}"
+
+
+def written_folder_name(mod_dir, name: str | None = None) -> str:
+    """``<name>_<version>`` of a mod folder already written, from its ``info.json``.
+
+    Raises ``ModError`` when there is no readable ``info.json``, its name or version is not
+    valid, or ``name`` is given and differs (another mod in that folder)."""
+    try:
+        info = json.loads((Path(mod_dir) / "info.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ModError(f"{mod_dir} has no readable info.json: write the mod first") from None
+    if not isinstance(info, dict):
+        raise ModError(f"{mod_dir}/info.json is not a JSON object")
+    found, version = info.get("name"), info.get("version")
+    if not isinstance(found, str) or not _MOD_NAME.fullmatch(found):
+        raise ModError(f"{mod_dir}/info.json: mod name {found!r} is not valid")
+    if not isinstance(version, str) or not _VERSION.fullmatch(version):
+        raise ModError(f"{mod_dir}/info.json: version {version!r} is not valid")
+    if name is not None and found != name:
+        raise ModError(f"{mod_dir} holds the mod {found!r}, not {name!r}")
+    return f"{found}_{version}"
 
 
 def sheet_dir(mod_dir) -> Path:
@@ -359,11 +381,11 @@ def locale_keys(spec: ModSpec) -> dict[str, dict[str, str]]:
     return {
         "entity-name": {
             character: name,
-            f"{character}-corpse": f"{name} corpse",
+            f"{character}-corpse": f"{name}'s remains",
         },
         "entity-description": {
             character: _cfg_text(spec.description) or name,
-            f"{character}-corpse": f"{name} corpse",
+            f"{character}-corpse": f"{name}'s remains",
         },
         "string-mod-setting": {
             setting: name,

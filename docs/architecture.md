@@ -11,7 +11,8 @@ outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scen
 `render/scene.py` ([render-scene.md](render-scene.md)), the colour and shadow passes in
 `render/passes.py` ([passes.md](passes.md)), the material look in `render/toon.py`
 ([toon.md](toon.md)), the background workers in
-`render/workers.py` ([workers.md](workers.md)), `motion/sample.py` (sample times) and the built-in
+`render/workers.py` ([workers.md](workers.md)), the stripped render copy they open in
+`render/render_copy.py` ([render-copy.md](render-copy.md)), `motion/sample.py` (sample times) and the built-in
 poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
 `operators.py`) and clip import with the world-space retarget (`motion/retarget.py`;
 [motion.md](motion.md)), and the sidebar tab "Factorio" with outfit Save/Load and Preview
@@ -103,18 +104,22 @@ render/
                        resume, progress file (done, workers.md, decision 0023)
   fingerprint.py       stamp source token: content hash per tier and animation (done,
                        fingerprint.md, decision 0027)
+  render_copy.py       the stripped copy of the setup file the workers open (done,
+                       render-copy.md, decision 0030)
 output/
   sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,
                        sheet size checker (sheets.md, decision 0011)
   png.py               minimal PNG read/write (zlib + numpy), no Pillow
   mod.py               info.json, settings.lua, data.lua, generated animations Lua, locale,
-                       placeholder icon, version kept or bumped (done, mod.md); zip and
-                       install planned
-  export.py            frames → sheets → mod folder in one call (done, mod.md)
+                       placeholder icon, version kept or bumped (done, mod.md); install
+                       planned
+  export.py            frames → sheets → mod folder in one call; the written folder → a
+                       deterministic zip (done, mod.md, decision 0028)
 ui/
   panel.py             sidebar tab "Factorio": draws the rig/motion/ui operators (done, ui.md)
   operators.py         set_bone (decision 0025); save_outfit, load_outfit, preview_pose
-                       (decision 0021); render, stop_render, write_mod (decision 0024)
+                       (decision 0021); render, stop_render, write_mod (decision 0024);
+                       export_zip (decision 0028)
   props.py             Scene.factorio_avatar_baker_preview (tier, animation, facing, frame),
                        Scene.factorio_avatar_baker_output (mod names, output folder, workers)
   preview.py           timeline range for a clip, facing → direction; no bpy

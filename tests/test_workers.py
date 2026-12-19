@@ -166,7 +166,7 @@ def fake(monkeypatch):
 
     yield command
     for job in list(workers._ACTIVE.values()):
-        for process in job.processes:
+        for process in job.all_processes():
             if process.poll() is None:
                 process.kill()
                 process.wait()
@@ -303,3 +303,185 @@ def test_eta_from_rendered_frames(tmp_path):
     assert progress["state"] == workers.RUNNING
     assert progress["frames_done"] == 6
     assert progress["eta_seconds"] == pytest.approx(20, abs=0.5)  # 5 s per frame, 4 left
+
+
+# --- render copy ---------------------------------------------------------------------------
+
+render_copy = importlib.import_module(f"{PACKAGE}.render.render_copy")
+
+
+def _frame_bytes(frame_dir):
+    return {p.read_bytes() for p in frame_dir.glob("mech/**/*.png")}
+
+
+def test_copy_key():
+    assert render_copy.copy_key(["a", "b"], "Scene") == render_copy.copy_key(["b", "a", "a"],
+                                                                             "Scene")
+    assert render_copy.copy_key(["a", "b"], "Scene") != render_copy.copy_key(["a", "c"],
+                                                                             "Scene")
+    assert render_copy.copy_key("a", "Scene") != render_copy.copy_key("a", "Other")
+    # A per-unit source: every unit of every tier counts, not only the rendered ones.
+    heavy = workers.copy_tokens(lambda u: "x" if u.tier != "heavy" else "y", "S")
+    assert heavy != workers.copy_tokens(lambda u: "x", "S")
+
+
+def test_render_from_copy_then_reuse_it(tmp_path, fake, monkeypatch):
+    units = workers.select_units(**HOVER, directions=[0, 1])
+    monkeypatch.setenv("FAB_FAKE_COPY_DELAY", "0.3")
+    job = workers.start_render(tmp_path, units, 2, "src", command=fake, copy=True)
+    assert job.copy_process is not None and len(job.processes) == 2
+    assert job.job["render_copy"]["reused"] is False
+    assert workers.render_running(tmp_path)
+    progress = job.wait(timeout=60, interval=0.05)
+    assert progress["state"] == workers.DONE, progress
+    assert progress["render_copy"]["state"] == workers.DONE
+    assert progress["render_copy"]["removed"] == 3
+    # Every frame came from the copy, none from the setup file.
+    assert _frame_bytes(tmp_path) == {b"copy of setup"}
+    copy = render_copy.copy_path(tmp_path)
+    state = json.loads(render_copy.state_path(tmp_path).read_text())
+    assert state["state"] == workers.DONE and state["key"] == job.job["render_copy"]["key"]
+    made = copy.stat().st_mtime_ns
+
+    # Same source, frames missing again: the copy is reused, no copy maker starts.
+    for unit in units:
+        for path in unit.frame_files(tmp_path, 0):
+            path.unlink()
+    monkeypatch.setenv("FAB_FAKE_SETUP", "changed")
+    job = workers.start_render(tmp_path, units, 2, "src", command=fake, copy=True)
+    assert job.copy_process is None and job.job["render_copy"]["reused"] is True
+    progress = job.wait(timeout=60, interval=0.05)
+    assert progress["state"] == workers.DONE, progress
+    assert progress["render_copy"]["reused"] is True
+    assert copy.stat().st_mtime_ns == made
+    assert _frame_bytes(tmp_path) == {b"copy of setup"}
+
+    # A new source: frames discarded and the copy made again.
+    job = workers.start_render(tmp_path, units, 2, "src2", command=fake, copy=True)
+    assert job.copy_process is not None
+    assert job.wait(timeout=60, interval=0.05)["state"] == workers.DONE
+    assert _frame_bytes(tmp_path) == {b"copy of changed"}
+
+    # Nothing left to render: no copy maker, no workers.
+    job = workers.start_render(tmp_path, units, 2, "src3x", command=fake, copy=False)
+    job.wait(timeout=60, interval=0.05)
+    job = workers.start_render(tmp_path, units, 2, "src3x", command=fake, copy=True)
+    assert job.processes == [] and job.copy_process is None
+    assert job.progress["state"] == workers.DONE
+
+
+def test_failed_copy_fails_the_render(tmp_path, fake, monkeypatch):
+    monkeypatch.setenv("FAB_FAKE_COPY_FAIL", "1")
+    units = workers.select_units(**HOVER, directions=[0])
+    job = workers.start_render(tmp_path, units, 2, "src", command=fake, copy=True)
+    progress = job.wait(timeout=60, interval=0.05)
+    assert progress["state"] == workers.FAILED, progress
+    assert progress["frames_done"] == 0
+    assert "fake copy failure" in progress["render_copy"]["error"]
+    assert all("RenderCopyError" in w["error"] for w in progress["workers"]), progress
+    assert "fake copy failure" in render_copy.log_path(tmp_path).read_text()
+    assert not render_copy.copy_path(tmp_path).exists()
+    assert not workers.render_running(tmp_path)
+
+
+def test_killed_copy_maker_fails_waiting_workers(tmp_path, fake, monkeypatch):
+    monkeypatch.setenv("FAB_FAKE_COPY_DELAY", "30")
+    units = workers.select_units(**HOVER, directions=[0])
+    job = workers.start_render(tmp_path, units, 1, "src", command=fake, copy=True)
+    job.copy_process.kill()
+    job.copy_process.wait()
+    progress = job.wait(timeout=30, interval=0.05)
+    assert progress["state"] == workers.FAILED, progress
+    assert "exited without making it" in progress["render_copy"]["error"]
+    assert "RenderCopyError" in progress["workers"][0]["error"]
+
+
+def test_stop_while_the_copy_is_made(tmp_path, fake, monkeypatch):
+    monkeypatch.setenv("FAB_FAKE_COPY_DELAY", "30")
+    units = workers.select_units(**HOVER, directions=[0])
+    job = workers.start_render(tmp_path, units, 2, "src", command=fake, copy=True)
+    job.stop()
+    progress = job.wait(timeout=30, interval=0.05)
+    assert progress["state"] == workers.STOPPED, progress
+    assert job.copy_process.poll() is not None
+    assert all(w["state"] == workers.STOPPED for w in progress["workers"]), progress
+    # The next render makes the copy afresh.
+    monkeypatch.setenv("FAB_FAKE_COPY_DELAY", "0")
+    job = workers.start_render(tmp_path, units, 2, "src", command=fake, copy=True)
+    assert job.copy_process is not None
+    assert job.wait(timeout=60, interval=0.05)["state"] == workers.DONE
+
+
+def test_copy_maker_in_another_session_keeps_the_lock(tmp_path, fake, monkeypatch):
+    monkeypatch.setenv("FAB_FAKE_COPY_DELAY", "1")
+    units = workers.select_units(**HOVER, directions=[0])
+    job = workers.start_render(tmp_path, units, 1, "src", command=fake, copy=True)
+    workers._ACTIVE.clear()
+    assert workers.render_running(tmp_path)
+    with pytest.raises(workers.RenderBusy):
+        workers.start_render(tmp_path, units, 1, "src", command=fake, copy=True)
+    assert job.wait(timeout=60, interval=0.05)["state"] == workers.DONE
+
+
+def test_default_commands_open_the_setup_file_only_in_the_copy_maker(tmp_path):
+    workers._ACTIVE.clear()
+    units = workers.select_units(**HOVER, directions=[0, 1])
+    # A binary that exits at once: only the command lines are looked at.
+    job = workers.start_render(tmp_path, units, 2, "src", blend="setup.blend",
+                               package="pkg", binary=sys.executable, copy=True)
+    try:
+        assert job.copy_process.args[:3] == [sys.executable, "-b", "setup.blend"]
+        assert job.copy_process.args[-2:] == [str(tmp_path / workers.JOB_FILE),
+                                              workers.COPY_INDEX]
+        for index, process in enumerate(job.processes):
+            assert "setup.blend" not in process.args
+            assert process.args[-1] == str(index)
+    finally:
+        job.stop(kill=True)
+        for process in job.all_processes():
+            process.wait()
+        job.wait(timeout=30, interval=0.05)
+        workers._ACTIVE.clear()
+
+
+def test_copy_needs_the_setup_file(tmp_path):
+    with pytest.raises(ValueError, match="blend"):
+        workers.start_render(tmp_path, workers.select_units(**HOVER), 1, "src", copy=True)
+    assert not (tmp_path / workers.LOCK_FILE).exists()
+
+
+def test_wait_for_copy(tmp_path):
+    job = {"frame_dir": str(tmp_path), "render_copy": {"path": str(tmp_path / "c.blend"),
+                                                       "key": "k"}}
+    beats = []
+    with pytest.raises(workers.RenderCopyError, match="no render copy"):
+        workers.wait_for_copy(job, lambda: beats.append(1), sleep=lambda s: None)
+    state = render_copy.state_path(tmp_path)
+    workers._write_json(state, {"state": workers.RUNNING, "key": "k", "beat": time.time()})
+    calls = []
+
+    def sleep(seconds):
+        calls.append(seconds)
+        workers._write_json(state, {"state": workers.DONE, "key": "k", "beat": time.time()})
+
+    assert workers.wait_for_copy(job, lambda: beats.append(1), sleep) == tmp_path / "c.blend"
+    assert beats == [1] and calls == [workers.COPY_POLL]
+    old = time.time() - workers.STALE_AFTER - 1
+    workers._write_json(state, {"state": workers.RUNNING, "key": "k", "beat": old})
+    with pytest.raises(workers.RenderCopyError, match="stopped answering"):
+        workers.wait_for_copy(job, lambda: None, sleep=lambda s: None)
+    workers._write_json(state, {"state": workers.DONE, "key": "other", "beat": time.time()})
+    with pytest.raises(workers.RenderCopyError):
+        workers.wait_for_copy(job, lambda: None, sleep=lambda s: None)
+    (tmp_path / workers.STOP_FILE).write_text("stop")
+    assert workers.wait_for_copy(job, lambda: None) is None
+
+
+def test_shown_names():
+    hidden = {"Body": False, "LOD": True, "Hat": False, "Armor": True}
+    empty = {"version": 1, "tiers": {}}
+    assert render_copy.shown_names(empty, hidden) == {"Body", "Hat"}
+    store = {"version": 1, "tiers": {
+        "none": {"visible": ["Body"], "shape_keys": {}},
+        "mech": {"visible": ["Body", "Armor", "Gone"], "shape_keys": {}}}}
+    assert render_copy.shown_names(store, hidden) == {"Body", "Armor"}

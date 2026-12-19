@@ -4,6 +4,11 @@ renderer that writes small files instead of Blender renders.
 
 Usage: python workers_fake_child.py <job.json> <index>. ``FAB_FAKE_DELAY`` (seconds per
 frame) slows it down; ``FAB_FAKE_FAIL_AT`` (frames) raises after that many renders.
+
+With ``copy`` as the index it is the copy maker: it writes a small render copy holding
+``FAB_FAKE_SETUP`` (default "setup"), after ``FAB_FAKE_COPY_DELAY`` seconds, or fails when
+``FAB_FAKE_COPY_FAIL`` is set. A worker of a job with a render copy writes the copy's content
+into each frame file, so a test sees which file the frames came from.
 """
 
 import importlib.util
@@ -25,11 +30,23 @@ def main():
     from factorio_avatar_baker.contract.animations import frame_path
     from factorio_avatar_baker.render import workers
 
-    job_path, index = sys.argv[1], int(sys.argv[2])
+    job_path, index = sys.argv[1], sys.argv[2]
+    if index == workers.COPY_INDEX:
+        def make(scene_name, path):
+            time.sleep(float(os.environ.get("FAB_FAKE_COPY_DELAY", "0")))
+            if os.environ.get("FAB_FAKE_COPY_FAIL"):
+                raise RuntimeError("fake copy failure")
+            path.write_bytes(b"copy of " + os.environ.get("FAB_FAKE_SETUP", "setup").encode())
+            return {"removed": 3, "size": path.stat().st_size}
+
+        workers.make_copy(job_path, make)
+        return
+    index = int(index)
     delay = float(os.environ.get("FAB_FAKE_DELAY", "0"))
     fail_at = int(os.environ.get("FAB_FAKE_FAIL_AT", "0"))
     frame_dir = Path(workers._read_json(Path(job_path))["frame_dir"])
     count = [0]
+    content = [b"frame"]
 
     def render(unit, frame, layers):
         if fail_at and count[0] >= fail_at:
@@ -39,11 +56,15 @@ def main():
             path = frame_dir / frame_path(unit.tier, unit.animation, unit.direction, frame, layer)
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_name(path.name + ".tmp")
-            tmp.write_bytes(b"frame")
+            tmp.write_bytes(content[0])
             os.replace(tmp, path)
         count[0] += 1
 
-    workers.run_worker(job_path, index, render)
+    def open_copy(path):
+        content[0] = Path(path).read_bytes()
+        return render
+
+    workers.run_worker(job_path, index, render, open_copy)
 
 
 if __name__ == "__main__":

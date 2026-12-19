@@ -40,3 +40,6 @@ mech armor take-off, hover and landing. Use nice clips without animating by hand
 - Running with a gun is a layered blend: legs from the run clip, spine and arms from the
   pistol pose. The same gun arms go on mech take-off, landing and hover.
 - Mining is a procedural clip generated in code; no mining clip is bundled or bought.
+- The gun hold is a panel choice, Pistol or Rifle. The one-handed pistol stays the default.
+  The built-in two-handed rifle pose applies to all gun animations (idle with gun, running
+  with gun and the mech gun animations). Mixamo rifle clips also work through Import clips.

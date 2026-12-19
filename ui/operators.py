@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Operators of the panel that no other area has: the bone fix per humanoid bone, outfit
-Save/Load per tier, Preview Pose, and Render / Stop / Write Mod. The panel's other buttons
-are the rig and motion operators. Only Blender imports this module (it needs bpy)."""
+Save/Load per tier, Preview Pose, and Render / Stop / Write Mod / Export Zip. The panel's
+other buttons are the rig and motion operators. Only Blender imports this module (it needs
+bpy)."""
 
 from pathlib import Path
 
 import bpy
+from bpy_extras.io_utils import ExportHelper
 
 from ..contract import humanoid
 from ..contract.animations import TIERS, animation, tier
 from ..motion.actions import PoseError
-from ..output.mod import ModError
+from ..output.export import export_zip
+from ..output.mod import ModError, written_folder_name
 from ..render import look
 from ..render import scene as render_scene
 from ..render.fingerprint import unit_sources
@@ -325,9 +328,11 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
             self.report({"ERROR"}, f"Map the bones first; missing: {', '.join(missing)}")
             return {"CANCELLED"}
 
-        # The children render the saved file: save it when it has changes. The stamps key on
-        # a content hash of what the frames show (decision 0027), not on the file, so a save
-        # that changes nothing visible (names, Preview Pose) keeps the frames rendered.
+        # The render starts from the saved file: save it when it has changes. The stamps key
+        # on a content hash of what the frames show (decision 0027), not on the file, so a
+        # save that changes nothing visible (names, Preview Pose) keeps the frames rendered.
+        # The workers open a stripped render copy made from it (decision 0030); this file is
+        # never written by that.
         built = render_scene.CAMERA in render_scene.own_objects(scene)
         if file_changed() or not built:
             render_scene.build(scene, armature)
@@ -341,7 +346,7 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         settings = getattr(scene, SCENE_OUTPUT)
         try:
             job = workers.start_render(frame_dir, units, settings.workers, source, blend=blend,
-                                       scene=scene.name, command=command)
+                                       scene=scene.name, command=command, copy=True)
         except workers.RenderBusy as error:
             job = workers.attach(frame_dir)
             if job is None or not workers.render_running(frame_dir):
@@ -399,6 +404,48 @@ class FACTORIO_AVATAR_BAKER_OT_write_mod(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class FACTORIO_AVATAR_BAKER_OT_export_zip(bpy.types.Operator, ExportHelper):
+    """Zip the mod folder as last written (Render or Write Mod), with the <name>_<version>
+    folder inside that Factorio expects, to share it with friends"""
+
+    bl_idname = "factorio_avatar_baker.export_zip"
+    bl_label = "Export Zip"
+    bl_options = {"REGISTER"}
+
+    filename_ext = ".zip"
+    filter_glob: bpy.props.StringProperty(default="*.zip", options={"HIDDEN"})
+
+    def _mod(self, context):
+        """``(mod folder, mod name)``; raises ``ModError`` with a message for the user."""
+        if render_ui.busy():
+            raise ModError("A render is running: wait for it to finish")
+        spec, mod_dir, _frame_dir = _output(context)
+        return mod_dir, spec.name
+
+    def invoke(self, context, _event):
+        try:
+            mod_dir, name = self._mod(context)
+            folder = written_folder_name(mod_dir, name)
+        except ModError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        # Next to the working copy, not in the output folder: that may be Factorio's mods
+        # folder, where the zip and the folder of the same mod would clash.
+        self.filepath = str(Path(bpy.data.filepath).with_name(folder + self.filename_ext))
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        try:
+            mod_dir, name = self._mod(context)
+            result = export_zip(mod_dir, bpy.path.abspath(self.filepath), name)
+        except (ModError, OSError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"Exported {result.zip_path} ({result.folder})")
+        return {"FINISHED"}
+
+
 _CLASSES = (
     FACTORIO_AVATAR_BAKER_OT_set_bone,
     FACTORIO_AVATAR_BAKER_OT_save_outfit,
@@ -407,6 +454,7 @@ _CLASSES = (
     FACTORIO_AVATAR_BAKER_OT_render,
     FACTORIO_AVATAR_BAKER_OT_stop_render,
     FACTORIO_AVATAR_BAKER_OT_write_mod,
+    FACTORIO_AVATAR_BAKER_OT_export_zip,
 )
 
 

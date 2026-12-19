@@ -102,7 +102,7 @@ def main():
     poses_check = load("poses_check", HERE / "poses_check.py")
     package.register()
     from factorio_avatar_baker.motion.actions import Rig
-    from factorio_avatar_baker.motion.props import SCENE_ACTIONS
+    from factorio_avatar_baker.motion.props import GUN_HOLD, SCENE_ACTIONS
     from factorio_avatar_baker.render import scene as render_scene
     from factorio_avatar_baker.rig.bone_map import SCENE_ARMATURE
     from factorio_avatar_baker.ui import panel
@@ -142,9 +142,14 @@ def main():
         "factorio_avatar_baker.preview_pose",
         "factorio_avatar_baker.render",
         "factorio_avatar_baker.write_mod",
+        "factorio_avatar_baker.export_zip",
         "wm.url_open",  # VRM / PMX add-on hints: nothing imported yet
     }
     check(ops == expected, f"panel buttons {sorted(ops)}")
+    drawn = {e[2] for e in draw_all(panel, bpy.context) if e[0] == "prop"}
+    check(GUN_HOLD in drawn, "no gun hold choice in the Animations panel")
+    hold = getattr(getattr(scene, SCENE_ACTIONS), GUN_HOLD)
+    check(hold == "pistol", f"gun hold default {hold!r}")
 
     # --- preview without an armature is refused ------------------------------------------
     try:

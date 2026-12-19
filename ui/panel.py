@@ -14,7 +14,7 @@ import bpy
 
 from ..contract.animations import TIERS
 from ..motion.poses import ACTION_ANIMATIONS
-from ..motion.props import SCENE_ACTIONS
+from ..motion.props import GUN_HOLD, SCENE_ACTIONS
 from ..output.mod import ModError
 from ..render import look
 from ..render.scene import armature_of
@@ -195,6 +195,9 @@ class FACTORIO_AVATAR_BAKER_PT_animations(_Panel, bpy.types.Panel):
         row.operator(f"{OPS}.make_builtin_poses", icon="POSE_HLT")
         row.operator(f"{OPS}.import_clips", icon="IMPORT")
         actions = getattr(context.scene, SCENE_ACTIONS)
+        row = layout.row()
+        row.label(text="Built-in gun hold:")
+        row.prop(actions, GUN_HOLD, expand=True)
         column = layout.column(align=True)
         column.label(text="Clip per animation (empty = built-in):")
         for name in ACTION_ANIMATIONS:
@@ -257,7 +260,9 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
             row = column.row(align=True)
             row.label(text=t.label)
             row.operator(f"{OPS}.render", text="Render", icon="RENDER_STILL").tier = t.id
-        layout.operator(f"{OPS}.write_mod", icon="FILE_FOLDER")
+        row = layout.row(align=True)
+        row.operator(f"{OPS}.write_mod", icon="FILE_FOLDER")
+        row.operator(f"{OPS}.export_zip", icon="PACKAGE")
         if session is not None and session.message:
             layout.label(text=session.message, icon=_PHASE_ICONS.get(session.phase, "INFO"))
 
