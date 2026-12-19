@@ -3,7 +3,8 @@
 `render/workers.py`: N child Blenders render their share of the units into one frame
 folder; the parent polls them and writes a progress file. Launch flags:
 [blender-platform.md](blender-platform.md#background-workers). Rendering one frame:
-[passes.md](passes.md). Why this way: [decision 0023](decisions/0023-render-workers.md).
+[passes.md](passes.md). Why this way: [decision 0023](decisions/0023-render-workers.md), source token
+[decision 0027](decisions/0027-content-source-token.md).
 
 ## Units and subsets
 
@@ -20,7 +21,7 @@ worker, by frames still missing; units with nothing missing get no worker, so fe
 |---|---|---|
 | `render.lock` | parent | job id, created time, worker count, pids. Exclusive create (`O_EXCL`) |
 | `<tier>/<animation>/stamp.json` | parent, at start | `{"version", "directions": {"<d>": key}}` |
-| `job.json` | parent | frame folder, engine, scene, source token, units, each worker's share |
+| `job.json` | parent | frame folder, engine, scene, source token per unit, units, each worker's share |
 | `workers/worker-<i>.json` | child | state, heartbeat (`beat`), pid, frames to do, rendered, skipped, current unit, error |
 | `workers/worker-<i>.log` | child's stdout + stderr | Blender's output, tracebacks |
 | `progress.json` | parent (`RenderJob.poll`) | below |
@@ -59,12 +60,11 @@ unit and its animation's contract values (frames, directions, loop, prop, crop b
 start, a unit whose stamp entry differs (or is missing) has all its frame files deleted;
 then the new key is recorded. Units outside the render keep their entries.
 
-`source_token(blend, files)` = absolute path, size and mtime of the saved working copy, plus
-a hash of the same for `files`: the files the children read from outside the .blend.
-`external_files()` (needs bpy) lists them: unpacked file images (textures) and linked
-libraries. A missing file counts too. The UI passes `external_files()` and saves the
-copy only when `bpy.data.is_dirty`: an unchanged file resumes, any edit (also a texture
-re-exported in place) re-renders the selected units. Bump `STAMP_VERSION` when a code
+`source` is a string or a function `source(unit)`: the panel passes
+`fingerprint.unit_sources(scene)`, a content hash of what the unit's frames show (shared
+data, the tier's look, the animation's action), so a save that changes nothing visible keeps
+every frame and a changed outfit or action discards only its units ([fingerprint.md](fingerprint.md)).
+`job.json` records each unit's token under `sources`. Bump `STAMP_VERSION` when a code
 change alters frame pixels.
 
 ## Windows file sharing

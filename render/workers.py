@@ -192,40 +192,10 @@ def worker_log_path(frame_dir, index: int) -> Path:
 # --- stamps --------------------------------------------------------------------------------
 
 
-def _file_token(path) -> str:
-    try:
-        st = os.stat(path)
-    except OSError:
-        return f"{os.path.abspath(path)}|missing"
-    return f"{os.path.abspath(path)}|{st.st_size}|{st.st_mtime_ns}"
-
-
-def source_token(blend_path, files=()) -> str:
-    """Identity of what the children render from: path, size and modification time of the
-    saved working copy and of ``files``, the files it reads from outside (texture images,
-    linked libraries: :func:`external_files`). Unchanged → same token → frames are kept
-    (resume); the UI saves the copy only when it is dirty, so any edit, also a texture
-    re-exported in place, gives a new token and stale frames are discarded."""
-    token = _file_token(blend_path)
-    extra = sorted({_file_token(path) for path in files})
-    if extra:
-        token += "|" + hashlib.sha256("\n".join(extra).encode()).hexdigest()[:20]
-    return token
-
-
-def external_files() -> list[str]:
-    """Files outside the open .blend that a render reads: unpacked file images (textures)
-    and linked libraries, as absolute paths. Needs bpy."""
-    import bpy
-
-    paths = set()
-    for image in bpy.data.images:
-        if image.source in {"FILE", "SEQUENCE", "TILED"} and image.packed_file is None \
-                and image.filepath:
-            paths.add(bpy.path.abspath(image.filepath, library=image.library))
-    for library in bpy.data.libraries:
-        paths.add(bpy.path.abspath(library.filepath))
-    return sorted(os.path.normpath(p) for p in paths)
+def unit_source(source, unit) -> str:
+    """The source token of ``unit``: ``source`` itself, or ``source(unit)`` when it is a
+    function (``render.fingerprint.unit_sources``: a token per tier and animation)."""
+    return source(unit) if callable(source) else source
 
 
 def unit_key(unit: Unit, engine_id: str, source: str) -> str:
@@ -256,7 +226,7 @@ def apply_stamps(frame_dir, units, engine_id: str, source: str) -> list[Unit]:
         stamp = _read_json(path, {})
         keys = stamp.get("directions", {}) if isinstance(stamp, dict) else {}
         for unit in anim_units:
-            key = unit_key(unit, engine_id, source)
+            key = unit_key(unit, engine_id, unit_source(source, unit))
             stale = keys.get(str(unit.direction)) != key
             for frame in range(unit.frames()):
                 for file in unit.frame_files(frame_dir, frame):
@@ -381,7 +351,8 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
                  binary=None, scene=None, engine_id: str = "CYCLES", command=None):
     """Start a render of ``units`` into ``frame_dir`` with up to ``workers`` children.
 
-    ``source`` is the stamp's source token (:func:`source_token` of the saved working copy).
+    ``source`` is the stamp's source token: a string, or a function of the unit
+    (:func:`render.fingerprint.unit_sources`, a content hash of what the frames show).
     Frames of units whose stamp differs are discarded; frames already on disk are kept and
     skipped (resume). Raises :class:`RenderBusy` if a render this session started is still
     running, or one is running in ``frame_dir``.
@@ -410,7 +381,8 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
             "frame_dir": str(frame_dir),
             "engine": engine_id,
             "scene": scene,
-            "source": source,
+            "sources": {f"{u.tier}/{u.animation}/{u.direction}": unit_source(source, u)
+                        for u in units},
             "started": now,
             "frames_total": frames_total,
             "frames_done_at_start": frames_total - sum(left.values()),
