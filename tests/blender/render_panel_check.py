@@ -11,7 +11,8 @@ tier then resumes: two child Blenders (workers_child.py) render only the hover f
 Checks: the file isn't saved again (unchanged), the render follows the timer to the mod
 folder, every sheet passes ``check_sheets``, a second Render is refused while busy, Stop
 stops, and rendering the tier again (some frames deleted) leaves info.json's version and
-every Lua file byte-identical. Write Mod after a title change keeps them too. A file with
+every Lua file byte-identical. Write Mod after a title change keeps them too; Export Zip
+zips that folder as ``<name>_<version>/`` (twice: same bytes). A file with
 unsaved changes that change nothing visible is saved and keeps its frames; a visible change
 (a material) makes them start over (stopped at once).
 
@@ -190,6 +191,25 @@ def main():
     assert (info["version"], info["title"]) == ("1.0.0", "Renamed"), info
     assert lua() == first_lua
     assert not workers.render_running(frame_dir)
+
+    # --- Export Zip: the written folder as <name>_<version>/, the same bytes twice -----------
+    import zipfile
+
+    zip_path = folder / "shared" / "test-bot-character_1.0.0.zip"
+    assert bpy.ops.factorio_avatar_baker.export_zip(filepath=str(zip_path)) == {"FINISHED"}
+    with zipfile.ZipFile(zip_path) as archive:
+        names = archive.namelist()
+        assert archive.testzip() is None
+        assert {n.split("/")[0] for n in names} == {"test-bot-character_1.0.0"}, names[:5]
+        assert "test-bot-character_1.0.0/info.json" in names
+        assert archive.read("test-bot-character_1.0.0/data.lua") == first_lua["data.lua"]
+        hover_name = "test-bot-character_1.0.0/graphics/" + str(
+            sheets.sheet_paths("mech", HOVER, "main")[0])
+        assert hover_name in names, hover_name
+    first_zip = zip_path.read_bytes()
+    assert bpy.ops.factorio_avatar_baker.export_zip(filepath=str(zip_path)) == {"FINISHED"}
+    assert zip_path.read_bytes() == first_zip
+    print(f"zipped {len(names)} entries to {zip_path}")
 
     # --- a file with unsaved changes is saved first; nothing visible changed: frames kept -----
     changed[0] = True

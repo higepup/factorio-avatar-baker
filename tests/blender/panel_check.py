@@ -142,6 +142,7 @@ def main():
         "factorio_avatar_baker.preview_pose",
         "factorio_avatar_baker.render",
         "factorio_avatar_baker.write_mod",
+        "factorio_avatar_baker.export_zip",
         "wm.url_open",  # VRM / PMX add-on hints: nothing imported yet
     }
     check(ops == expected, f"panel buttons {sorted(ops)}")
