@@ -27,3 +27,6 @@ armor, full suit with power armor, and set this up again later without starting 
   (e.g. a separate look for modular armor) move to M2.
 - The panel always shows all four tiers, including Mech, whether or not Space Age is installed.
   The generated mod adds the mech tier to its Lua only when Space Age is present.
+- Armor tiers stay the vanilla 4 by default. Later (M2) the user can split a vanilla group
+  into its own tier (e.g. modular armor separate from heavy) and add tiers for modded
+  armors. Each extra tier costs a full extra render.
