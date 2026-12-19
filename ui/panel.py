@@ -292,6 +292,7 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
         else:
             layout.label(text=f"Mod {spec.name} · skin {spec.skin_id}", icon="PACKAGE")
         layout.prop(settings, "output_dir")
+        layout.prop(settings, "engine")
         layout.prop(settings, "workers")
         draw_fit(layout, short=True)  # a warning only: Render stays enabled
 

@@ -270,6 +270,20 @@ def main():
     session = follow(render_ui, operators)
     assert session.phase == render_ui.DONE, session.status()
 
+    # --- the panel's engine: Cycles by default; EEVEE discards the frames, reuses the copy -----
+    assert settings.engine == "CYCLES"
+    assert session.job.job["engine"] == "CYCLES"
+    settings.engine = "EEVEE"
+    assert bpy.ops.factorio_avatar_baker.render(tier="mech") == {"FINISHED"}
+    session = render_ui.current
+    assert session.job.job["engine"] == "EEVEE", session.job.job
+    assert session.job.job["frames_done_at_start"] == 0, "frames of the other engine kept"
+    assert session.job.job["render_copy"]["reused"], "the engine is not part of the copy"
+    session.job.stop(kill=True)
+    session = follow(render_ui, operators)
+    assert session.phase in (render_ui.STOPPED, render_ui.FAILED), session.status()
+    settings.engine = "CYCLES"
+
     # --- a visible change (the body's colour) discards the tier's frames ------------------------
     material = bpy.data.materials.new("Paint")
     material.diffuse_color = (0.9, 0.1, 0.1, 1.0)

@@ -68,7 +68,9 @@ Any error before the children start releases the lock.
 
 ## Stamps (stale frames)
 
-`unit_key(unit, engine, source)` hashes `STAMP_VERSION`, the engine, the source token, the
+`unit_key(unit, engine, source)` hashes `STAMP_VERSION`, the engine (`start_render`'s
+`engine_id`, a key of `passes.ENGINES`, checked before the lock; the panel's Engine setting,
+[passes.md](passes.md#engines)), the source token, the
 unit and its animation's contract values (frames, directions, loop, prop, crop boxes). At
 start, a unit whose stamp entry differs (or is missing) has all its frame files deleted;
 then the new key is recorded. Units outside the render keep their entries.

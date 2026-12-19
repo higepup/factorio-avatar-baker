@@ -81,8 +81,8 @@ See [decision 0002](decisions/0002-blender-4-5-minimum.md).
 
 ## EEVEE vs Cycles
 
-- Both are `Engine`s in `render/passes.py` ([passes.md](passes.md)); Cycles is the default.
-  Making EEVEE the default is a design question (#38). Numbers: [prototype-lessons.md](prototype-lessons.md#eevee-vs-cycles-this-repo).
+- Both are `Engine`s in `render/passes.py` ([passes.md](passes.md#engines)); Cycles is the
+  default (design/features/render.md), EEVEE a panel option. Numbers: [prototype-lessons.md](prototype-lessons.md#eevee-vs-cycles-this-repo).
 - EEVEE needs a GPU context even in `blender -b`. Windows: the GPU driver. **Linux headless:
   EGL**, tested with 4.5 and 5.1 (PyPI `bpy`) on Mesa llvmpipe (software GL, no GPU): it
   needs `libEGL.so.1` (Ubuntu `libegl1 libegl-mesa0 libgl1-mesa-dri`); without it the render

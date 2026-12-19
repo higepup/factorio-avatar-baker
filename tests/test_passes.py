@@ -115,3 +115,13 @@ def test_eevee_is_registered_but_not_the_default():
     eevee = passes.engine(passes.EEVEE)
     assert isinstance(eevee, passes.Eevee) and eevee.id == passes.EEVEE
     assert (eevee.COLOUR_SAMPLES, eevee.SHADOW_SAMPLES) == (16, 4)
+
+
+def test_engine_choices_keep_their_numbers():
+    """The panel's dropdown: Cycles (the default) first; numbers are places in ENGINES, so a
+    pick saved in a .blend keeps meaning the same engine."""
+    choices = passes.engine_choices()
+    assert [(c[0], c[1], c[3]) for c in choices] == [("CYCLES", "Cycles", 0),
+                                                     ("EEVEE", "EEVEE", 1)]
+    assert choices[0][0] == passes.DEFAULT_ENGINE
+    assert all(c[2] for c in choices)
