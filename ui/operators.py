@@ -251,8 +251,21 @@ def run_fit_check(scene, tier_ids=None):
     from ..render import fit
 
     lines = fit.summary(fit.check(scene, tier_ids))
+    render_ui.fit_job = render_ui.fit_error = None
     render_ui.fit_lines = lines
     return lines
+
+
+#: Seconds of fit check per timer tick of the modal Check Fit (at least one evaluation).
+FIT_SLICE = 0.1
+
+#: Events the modal Check Fit lets through: looking around, never editing (the scene is
+#: posed between two slices and put back at the end, so an edit there would be lost).
+_FIT_PASS = frozenset({
+    "MOUSEMOVE", "INBETWEEN_MOUSEMOVE", "MIDDLEMOUSE", "WHEELUPMOUSE", "WHEELDOWNMOUSE",
+    "WHEELINMOUSE", "WHEELOUTMOUSE", "TRACKPADPAN", "TRACKPADZOOM", "MOUSEROTATE",
+    "MOUSESMARTZOOM", "NDOF_MOTION", "WINDOW_DEACTIVATE",
+})
 
 
 class FACTORIO_AVATAR_BAKER_OT_check_fit(bpy.types.Operator):
@@ -272,23 +285,112 @@ class FACTORIO_AVATAR_BAKER_OT_check_fit(bpy.types.Operator):
         if missing_required(armature):
             cls.poll_message_set("Map every required bone first")
             return False
+        if render_ui.fit_progress is not None:
+            cls.poll_message_set("A fit check is running")
+            return False
         return True
 
-    def execute(self, context):
-        scene = context.scene
-        armature = render_scene.armature_of(scene)
-        try:
-            if render_scene.CAMERA not in render_scene.own_objects(scene):
-                render_scene.build(scene, armature)  # the props count as part of the sprite
-            lines = run_fit_check(scene)
-        except (PoseError, PassError) as error:
-            self.report({"ERROR"}, str(error))
-            return {"CANCELLED"}
+    def _build(self, scene):
+        """The camera and props (they count as part of the sprite)."""
+        if render_scene.CAMERA not in render_scene.own_objects(scene):
+            render_scene.build(scene, render_scene.armature_of(scene))
+
+    def _report_lines(self, lines):
         if lines:
             self.report({"WARNING"}, f"{len(lines)} crop-box warning(s): {lines[0]}")
         else:
             self.report({"INFO"}, "The avatar fits every crop box")
+
+    def execute(self, context):
+        """In one go (scripts, headless): the button itself runs :meth:`invoke`."""
+        scene = context.scene
+        try:
+            self._build(scene)
+            lines = run_fit_check(scene)
+        except (PoseError, PassError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        self._report_lines(lines)
         return {"FINISHED"}
+
+    def invoke(self, context, event):
+        """The button: the same check in slices of ``FIT_SLICE`` seconds on a timer, so
+        Blender keeps drawing (progress in the panel) and Esc stops it; editing waits."""
+        from ..render import fit
+
+        window = getattr(context, "window", None)
+        if window is None:
+            return self.execute(context)
+        try:
+            self._build(context.scene)
+        except (PoseError, PassError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        self._steps = fit.steps(context.scene)
+        render_ui.forget_fit()
+        render_ui.fit_progress = (0, 0)
+        wm = context.window_manager
+        self._timer = wm.event_timer_add(0.01, window=window)
+        wm.modal_handler_add(self)
+        _status(context, "Checking the crop-box fit (Esc stops)")
+        _redraw()
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        import time
+
+        from ..render import fit
+
+        if event.type == "ESC":
+            self._steps.close()  # puts the scene back
+            self._end(context)
+            self.report({"INFO"}, "Check Fit stopped")
+            return {"CANCELLED"}
+        if event.type != "TIMER":
+            return {"PASS_THROUGH"} if event.type in _FIT_PASS else {"RUNNING_MODAL"}
+        # Every window timer arrives as TIMER (smooth view's too): run a slice, but let the
+        # event through so another operator's timer isn't swallowed.
+        deadline = time.perf_counter() + FIT_SLICE
+        try:
+            while True:
+                render_ui.fit_progress = next(self._steps)
+                if time.perf_counter() >= deadline:
+                    break
+        except StopIteration as done:
+            self._end(context)
+            render_ui.fit_lines = fit.summary(done.value)
+            self._report_lines(render_ui.fit_lines)
+            return {"FINISHED"}
+        except Exception as error:  # noqa: BLE001 - the generator has put the scene back
+            self._end(context)
+            self.report({"ERROR"}, f"Check Fit failed: {error}")
+            return {"CANCELLED"}
+        _redraw()
+        return {"PASS_THROUGH"}
+
+    def cancel(self, context):
+        """Blender ends the modal (a file is loaded, the window closes): put the scene back
+        while it still exists, and drop the timer."""
+        try:
+            self._steps.close()
+        except Exception:  # noqa: BLE001 - the old file's data may already be gone
+            pass
+        self._end(context)
+
+    def _end(self, context):
+        if self._timer is not None:
+            context.window_manager.event_timer_remove(self._timer)
+            self._timer = None
+        render_ui.fit_progress = None
+        _status(context, None)
+        _redraw()
+
+
+def _status(context, text):
+    """The status bar text (``None`` puts Blender's back)."""
+    workspace = getattr(context, "workspace", None)
+    if workspace is not None:
+        workspace.status_text_set(text)
 
 
 # --- render ---------------------------------------------------------------------------------
@@ -297,11 +399,13 @@ ALL_TIERS = "ALL"
 
 
 def _tick():
-    """``bpy.app.timers`` callback: advances the session, redraws the sidebars."""
+    """``bpy.app.timers`` callback: advances the session and the background fit check,
+    redraws the sidebars."""
     session = render_ui.current
     busy = session is not None and session.tick()
+    checking = render_ui.poll_fit()
     _redraw()
-    return render_ui.TICK if busy else None
+    return render_ui.TICK if busy or checking else None
 
 
 def _redraw():
@@ -366,7 +470,7 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         return True
 
     def execute(self, context):
-        from ..render import workers
+        from ..render import fit_job, workers
 
         scene = context.scene
         if render_ui.busy():
@@ -401,16 +505,6 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         blend = bpy.data.filepath
         source = unit_sources(scene)
         tiers = None if self.tier == ALL_TIERS else [self.tier]
-        # Crop-box fit: a warning only, the render goes ahead whatever it finds. After the
-        # save and the source token, and it puts the scene back, so nothing is re-rendered.
-        try:
-            lines = run_fit_check(scene, tiers)
-        except Exception as error:  # noqa: BLE001 - the check must never stop a render
-            self.report({"WARNING"}, f"Crop-box check failed: {error}")
-        else:
-            if lines:
-                self.report({"WARNING"}, f"{len(lines)} crop-box warning(s), see Preview: "
-                                         f"{lines[0]}")
         units = workers.select_units(tiers=tiers)
         label = "Everything" if tiers is None else tier(self.tier).label
         command = None if render_ui.child_command is None else render_ui.child_command(blend)
@@ -428,6 +522,17 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         else:
             self.report({"INFO"}, f"Rendering {label.lower()} with {len(job.processes)} "
                                   f"worker(s) into {frame_dir}")
+            # Crop-box fit: in one more background Blender on the render copy (decision
+            # 0035), so Render returns at once; the panel's timer shows the lines when
+            # they're written. A warning only: the render goes ahead whatever it finds.
+            try:
+                render_ui.follow_fit(fit_job.start(
+                    frame_dir, job.job, source, tiers, blend=blend, scene=scene.name,
+                    command=command, previous=render_ui.fit_job))
+            except Exception as error:  # noqa: BLE001 - the check must never stop a render
+                render_ui.forget_fit()
+                render_ui.fit_error = str(error)
+                self.report({"WARNING"}, f"Crop-box check failed to start: {error}")
         _follow(render_ui.RenderSession(frame_dir, mod_dir, spec, label, job))
         return {"FINISHED"}
 

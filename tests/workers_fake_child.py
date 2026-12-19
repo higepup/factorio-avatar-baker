@@ -13,6 +13,11 @@ With ``copy`` as the index it is the copy maker: it writes a small render copy h
 file ``FAB_FAKE_COPY_GATE`` exists (if set), or fails when ``FAB_FAKE_COPY_FAIL`` is set.
 A worker of a job with a render copy writes the copy's content into each frame file, so a
 test sees which file the frames came from.
+
+With ``fit`` as the index (the first argument is then ``fit.json``) it is the fit checker:
+it waits until the file ``FAB_FAKE_FIT_GATE`` exists (when set; a render ``stop`` ends the
+wait as a stop), then reports one line naming the tiers and the render copy's content it
+opened (or ``setup``), or fails when ``FAB_FAKE_FIT_FAIL`` is set.
 """
 
 import importlib.util
@@ -35,6 +40,24 @@ def main():
     from factorio_avatar_baker.render import workers
 
     job_path, index = sys.argv[1], sys.argv[2]
+    if index == workers.FIT_INDEX:
+        from factorio_avatar_baker.render import fit_job
+
+        opened = [b"setup"]
+
+        def check(scene_name, tiers, stopped):
+            gate = os.environ.get("FAB_FAKE_FIT_GATE")
+            while gate and not Path(gate).exists():
+                if stopped():
+                    raise fit_job.Stopped
+                time.sleep(0.02)
+            if os.environ.get("FAB_FAKE_FIT_FAIL"):
+                raise RuntimeError("fake fit failure")
+            return [f"{','.join(tiers or ['all'])} from {opened[0].decode()}"]
+
+        fit_job.run_checker(job_path, check, lambda path: opened.__setitem__(
+            0, Path(path).read_bytes()), sleep=lambda s: time.sleep(0.02))
+        return
     if index == workers.COPY_INDEX:
         def make(scene_name, path, beat):
             time.sleep(float(os.environ.get("FAB_FAKE_COPY_DELAY", "0")))

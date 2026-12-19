@@ -67,6 +67,8 @@ STALE_AFTER = 300.0
 
 #: The copy maker's index argument (workers get a number).
 COPY_INDEX = "copy"
+#: The fit checker's index argument (``render/fit_job.py``).
+FIT_INDEX = "fit"
 #: Seconds between two looks at the render copy's state while a worker waits for it.
 COPY_POLL = 0.5
 #: Seconds between two heartbeats of the copy maker's background thread.
@@ -813,7 +815,8 @@ def worker_args(argv=None):
 
 def main(argv=None):
     """Child entry point. Prints one ready line as JSON; with ``<job.json> <index>`` after
-    the package name, then renders that worker's share."""
+    the package name, then renders that worker's share (``<job.json> copy``: makes the
+    render copy; ``<fit.json> fit``: runs the crop-box fit check, ``render/fit_job.py``)."""
     import addon_utils
     import bpy
 
@@ -829,7 +832,12 @@ def main(argv=None):
         "args": args,
     }
     print(READY_PREFIX + json.dumps(info), flush=True)
-    if len(args) >= 2 and args[1] == COPY_INDEX:
+    if len(args) >= 2 and args[1] == FIT_INDEX:
+        from . import fit_job
+
+        state = fit_job.run_checker(args[0], fit_job.blender_checker, fit_job.blender_open_copy)
+        print(f"FAB_FIT_END {json.dumps(state)}", flush=True)
+    elif len(args) >= 2 and args[1] == COPY_INDEX:
         state = make_copy(args[0], blender_copy_maker)
         print(f"FAB_COPY_END {json.dumps(state)}", flush=True)
     elif len(args) >= 2:

@@ -91,15 +91,21 @@ changed):
    only missing ones render (resume); a changed mesh, material, texture file, rig or render
    setting discards the selected units' frames, a changed outfit or action only its tier's
    or animation's ([fingerprint.md](fingerprint.md));
-4. the crop-box fit check for the selected tiers (below), inside a `try`: its lines go to the
-   panel and the first one to the report; a failed check is a warning. The render goes
-   ahead either way;
-5. `start_render(<copy>_frames/, select_units(tiers), workers, ..., copy=True)`: the workers
+4. `start_render(<copy>_frames/, select_units(tiers), workers, ..., copy=True)`: the workers
    open a stripped render copy, never the setup file, which stripping never changes
    ([render-copy.md](render-copy.md)). On `RenderBusy` it
-   attaches to a render an earlier Blender session left running and follows it;
+   attaches to a render an earlier Blender session left running and follows it (no fit
+   check then);
+5. the crop-box fit check for the selected tiers, **in the background**
+   ([decision 0035](decisions/0035-fit-check-off-the-ui-thread.md)):
+   `render.fit_job.start` starts the fit checker on the render copy and returns at once
+   (a result with the same key is reused without a child; `previous=ui.render.fit_job`: a
+   check still running with the same key is followed, one with another key is ended first);
+   `ui.render.follow_fit` clears the old lines. A failure to start is a warning; the render goes ahead either way;
 6. hands the job to a `RenderSession` (`ui/render.py`) and registers the `_tick` timer
-   (every 0.5 s, persistent across file loads; redraws the 3D views).
+   (every 0.5 s, persistent across file loads; redraws the 3D views). The timer also polls
+   the fit check (`ui.render.poll_fit`) and keeps going until both the session and the
+   check have ended.
 
 `RenderSession.tick()`: RENDERING polls the job (`progress.json`); `done` → PACKING runs
 `output.export.export_mod(frames, <output>/<mod name>, spec)` in a thread (no Blender data
@@ -144,11 +150,25 @@ first frame, seconds under a minute, minutes rounded up, then hours.
 poll never looks at it.
 
 - **Check Fit** (`check_fit`, no undo push): builds the render scene if it isn't there (the
-  props are part of the sprite), runs `render.fit.check` for every tier and stores
-  `fit.summary` in `ui.render.fit_lines` (Python state, cleared when a file loads). The
-  Preview panel shows a red box with one line per animation, e.g. "Tail sticks out of idle
-  by up to 11 px (north)", or "Fits every crop box"; the Render panel one line pointing to
-  Preview. Render runs the same check (step 4 above).
+  props are part of the sprite), checks every tier and stores `fit.summary` in
+  `ui.render.fit_lines` (Python state, cleared when a file loads with the rest below). The
+  button (`invoke`) is modal: a window timer runs `render.fit.steps` in slices of
+  `FIT_SLICE` (0.1 s, at least one depsgraph evaluation), so Blender keeps drawing;
+  `ui.render.fit_progress` = `(done, total)` and the Preview panel says "Checking the fit:
+  12 / 53 poses (Esc stops)", the status bar too. Esc closes the generator (the scene is put
+  back) and cancels; so does `cancel` when Blender ends the modal itself (file load,
+  window closed). Only view navigation events pass through (`_FIT_PASS`), and `TIMER`
+  (every window timer has that type, so another operator's isn't swallowed); every other
+  event is swallowed until it ends, since the scene is posed between slices and put back
+  at the end, so an edit would be lost. Greyed while one runs. Starting it ends Render's
+  background check (`ui.render.forget_fit`, also on file load). `execute` (scripts,
+  headless, no window) runs the check in one go.
+- Results: the Preview panel shows a red box with one line per animation, e.g. "Tail
+  sticks out of idle by up to 11 px (north)", or "Fits every crop box"; the Render panel one
+  line pointing to Preview. While Render's background check runs (step 5 above,
+  `ui.render.fit_job`), Preview says "Checking the fit in the background..."; a failed one
+  shows "Crop-box check failed: <error>" (`ui.render.fit_error`). A Check Fit drops a
+  background check still running.
 - **Crop Boxes** toggle (`WindowManager.factorio_avatar_baker_crop_overlay`, not saved, so
   it never marks the file changed): `ui/overlay.py`'s `POST_PIXEL` draw handler, added at
   register and removed at unregister, draws the preview animation's boxes (colour white,
@@ -202,7 +222,7 @@ them over). Headless `bpy.data.is_dirty` doesn't follow edits as the UI
 does (Python writes push no undo step), so the check replaces `operators.file_changed`. `tests/test_ui_render.py` (no Blender: names, time
 left, the session with fake workers and a fake export), `tests/test_export.py` (version kept
 on re-export, bumped on a Lua change; a partly rendered tier writes nothing).
-`tests/blender/fit_check.py` (headless: Check Fit's lines, Render enabled with a warning, the overlay handler; [fit.md](fit.md)). `tests/blender/panel_check.py` (headless: draws each panel into a recording layout,
+`tests/blender/fit_check.py` (headless: Check Fit's lines, `fit.steps` slices and cancel, Render enabled with a warning, the overlay handler; [fit.md](fit.md)). `tests/test_fit_job.py` (`poll_fit`, `follow_fit`: lines reach the panel only through the timer). `tests/blender/panel_check.py` (headless: draws each panel into a recording layout,
 checks every button's operator and field exist, runs Map Bones, built-in poses, Save/Load
 and Preview, plays the timeline frame by frame), `tests/test_ui_preview.py` (no Blender).
 `tests/blender/mapping_ui_check.py` (headless: VRoid-named and MMD-named digitigrade rigs
