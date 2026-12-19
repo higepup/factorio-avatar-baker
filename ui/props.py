@@ -4,12 +4,13 @@
 - ``Scene.factorio_avatar_baker_preview``: what Preview Pose shows (tier, animation,
   facing, frame). Read by attribute; ``scene["..."]`` doesn't see it on 5.0+.
 - ``Scene.factorio_avatar_baker_output``: the mod (character name, mod name, skin id,
-  title), its output folder and the number of render workers.
+  title), its output folder, the render engine and the number of render workers.
 """
 
 import bpy
 
 from ..contract.animations import TIERS
+from ..render.passes import DEFAULT_ENGINE, engine_choices
 from .preview import DEFAULT_FACING, FACINGS, all_preview_animations, preview_animations
 
 SCENE_PREVIEW = "factorio_avatar_baker_preview"
@@ -95,6 +96,12 @@ class FACTORIO_AVATAR_BAKER_PG_output(bpy.types.PropertyGroup):
         "mod)",
         subtype="DIR_PATH",
         default=DEFAULT_OUTPUT_DIR,
+    )
+    engine: bpy.props.EnumProperty(
+        name="Engine",
+        description="Render engine of the sprites. Switching it renders every frame again",
+        items=engine_choices(),
+        default=DEFAULT_ENGINE,
     )
     workers: bpy.props.IntProperty(
         name="Workers",

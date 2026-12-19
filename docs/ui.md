@@ -17,7 +17,7 @@
 | Outfits | one row per contract tier, a tick when saved | `save_outfit`, `load_outfit` (ui); Load is greyed when neither the tier nor No armor is saved |
 | Animations | "Built-in gun hold" Pistol / Rifle buttons (`gun_hold` on `Scene.factorio_avatar_baker_actions`, default Pistol; [motion.md](motion.md#gun-hold)), then one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
 | Preview | tier, animation, facing, frame; Crop Boxes toggle, the fit hint, the last fit check (red box, one line per animation) | `preview_pose`, `check_fit` (ui) |
-| Render | character, mod name, skin id, title, output folder, workers; "N crop-box warning(s): see Preview" after a check that found some; the resulting mod and skin id; Render Everything, Render per tier, Write Mod and Export Zip, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod`, `export_zip` (ui) |
+| Render | character, mod name, skin id, title, output folder, engine (Cycles / EEVEE; greyed while a render runs), workers; "N crop-box warning(s): see Preview" after a check that found some; the resulting mod and skin id; Render Everything, Render per tier, Write Mod and Export Zip, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod`, `export_zip` (ui) |
 
 All ids are under `factorio_avatar_baker.`. The panel draws the rig and motion operators;
 it never re-implements them.
@@ -91,7 +91,9 @@ changed):
    only missing ones render (resume); a changed mesh, material, texture file, rig or render
    setting discards the selected units' frames, a changed outfit or action only its tier's
    or animation's ([fingerprint.md](fingerprint.md));
-4. `start_render(<copy>_frames/, select_units(tiers), workers, ..., copy=True)`: the workers
+4. `start_render(<copy>_frames/, select_units(tiers), workers, ..., engine_id=engine,
+   copy=True)` (a switched engine discards the units' frames: the stamp keys on it,
+   [passes.md](passes.md#engines)): the workers
    open a stripped render copy, never the setup file, which stripping never changes
    ([render-copy.md](render-copy.md)). On `RenderBusy` it
    attaches to a render an earlier Blender session left running and follows it (no fit
@@ -191,9 +193,12 @@ it; `props.animation_of` falls back to the tier's first), `facing` (8 compass po
 default south = towards the camera), `frame` (0-based).
 
 `Scene.factorio_avatar_baker_output`: `character_name`, `mod_name`, `skin_id`, `title` (blank
-= derived), `output_dir` (`DIR_PATH`, default `//factorio_mods`), `workers` (default 2).
+= derived), `output_dir` (`DIR_PATH`, default `//factorio_mods`), `engine` (enum from
+`passes.engine_choices()`, default Cycles), `workers` (default 2 for either engine: #32
+measured the same scaling for both, [prototype-lessons.md](prototype-lessons.md#on-a-gpu-desktop-the-owners-test-avatar)).
 Editing them marks the file changed, so the next Render saves it, but they aren't in the
-source token: the frames are kept. Write Mod rewrites the mod without starting a render.
+source token: the frames are kept. The engine is the exception through the stamp key, not
+the token: switching it renders the units again. Write Mod rewrites the mod without starting a render.
 
 ## Timeline (`ui/preview.py`)
 

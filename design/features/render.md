@@ -27,9 +27,9 @@ re-render only what they changed.
 
 ## Decided
 
-- **Engine:** the default is whichever of EEVEE and Cycles renders the full sprite set
-  faster on the owner's machine at equal sprite quality, measured by the EEVEE benchmark
-  (#32). The other engine stays available as an option.
+- **Engine:** the default is Cycles, decided from the EEVEE benchmark (#32): on the
+  owner's machine both engines render at the same speed, Cycles keeps the look the sprites
+  have, and it works without a GPU. EEVEE stays available as an option.
 - **Resolution and quality:** 2× resolution is a user option. The default resolution
   (1× or 2×) and the Fast/Best presets are chosen from measured render times; 2× costs
   about 3× render time in the prototype, so 1× is the expected default. 2× changes the

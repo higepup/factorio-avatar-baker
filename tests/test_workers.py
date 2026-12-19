@@ -217,6 +217,27 @@ def test_full_render_and_progress(tmp_path, fake):
     assert not workers.render_running(tmp_path)
 
 
+def test_switching_engine_renders_again(tmp_path, fake):
+    """The engine is in every unit's stamp key and in job.json: the same render with the
+    other engine discards the frames and renders them all again; switching back does too."""
+    units = workers.select_units(**HOVER)
+    for engine_id, rendered in (("CYCLES", 40), ("CYCLES", 0), ("EEVEE", 40), ("CYCLES", 40)):
+        job = workers.start_render(tmp_path, units, 2, "src", engine_id=engine_id,
+                                   command=fake)
+        assert job.job["engine"] == engine_id
+        assert json.loads((tmp_path / workers.JOB_FILE).read_text())["engine"] == engine_id
+        progress = _finish(job)
+        assert progress["state"] == workers.DONE, progress
+        assert progress["frames_done_at_start"] == 40 - rendered, (engine_id, progress)
+
+
+def test_unknown_engine_is_refused(tmp_path, fake):
+    with pytest.raises(KeyError, match="BLENDER_WORKBENCH"):
+        workers.start_render(tmp_path, workers.select_units(**HOVER), 1, "src",
+                             engine_id="BLENDER_WORKBENCH", command=fake)
+    assert not (tmp_path / workers.LOCK_FILE).exists()
+
+
 def test_killed_render_resumes_without_rerendering(tmp_path, fake, monkeypatch):
     # Each worker renders 4 frames, writes the first layer of its 5th and hangs there: the
     # kill comes at that known point, with a half-written frame on disk.
