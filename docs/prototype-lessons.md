@@ -41,3 +41,42 @@ a working skins-factored mod in multiplayer. What it proved and measured:
 - numpy int64 in JSON crashed the save. → cast to int.
 - Zips built with PowerShell 5.1 had backslash paths, which Factorio rejects. → forward slashes.
 - Missing textures in the avatar file were inherited by the copy; report them, don't guess.
+
+## EEVEE vs Cycles (this repo)
+
+Measured with `scripts/bench_engines.py` ([dev.md](dev.md#benchmark)) in a cloud container:
+4-core Xeon, **no GPU**. Cycles ran on the CPU. EEVEE ran through headless EGL on Mesa's
+llvmpipe, which is software GL on the same 4 cores. The subject is the box test rig, not an
+avatar: no textures, 54 faces or 122,904 with `--subdivide 6`. Colour is 16 samples and
+shadow 4 for both engines. Seconds per render, mean of 6 frames after one warm-up
+(running, direction 1):
+
+| Blender, faces | Cycles colour / shadow | EEVEE colour / shadow |
+|---|---|---|
+| 5.1, 54 | 0.08 / 0.09 | 3.35 / 1.37 |
+| 5.1, 122,904 | 0.10 / 0.11 | 4.23 / 1.45 |
+| 4.5, 122,904 | 0.20 / 0.14 | 4.14 / 1.37 |
+
+Worker render of `none:running:0-3` (88 frames, colour + shadow), wall time including the
+children's start, on 5.1. Extrapolated to a full render (6152 frames, 11,116 renders):
+
+| Faces | Engine | 1 worker | 2 workers | 3 workers |
+|---|---|---|---|---|
+| 54 | Cycles | 14.1 s (≈ 16 min full) | 11.0 s (13 min) | 11.6 s (13 min) |
+| 54 | EEVEE | 411 s (≈ 8.0 h full) | 375 s (7.3 h) | 371 s (7.2 h) |
+| 122,904 | Cycles | 19.1 s (≈ 22 min full) | 16.6 s (19 min) | 16.6 s (19 min) |
+| 122,904 | EEVEE | 499 s (≈ 9.7 h full) | 412 s (8.0 h) | 422 s (8.2 h) |
+
+What this does and does not show:
+
+- Software EEVEE is about 40× slower than Cycles CPU. These numbers say nothing about EEVEE
+  on a GPU. They only show that EEVEE without a GPU is unusable, so Cycles has to stay
+  available as a fallback.
+- Both engines' workers compete for the same 4 cores, so going past 2 workers gains nothing
+  here.
+- Cycles on the box rig is far below the prototype's ~1.3 s per colour frame because the rig
+  has no textures, hair or alpha-blended materials. Real avatar numbers are needs-local.
+- The EEVEE shadow pass (4 samples) costs about a third of its colour pass. Posing costs
+  under 0.01 s on the test rig.
+- *Needs-local:* the same script on the owner's Windows GPU, with a real working copy and
+  1–3 workers (`blender -b <copy.blend> --python scripts/bench_engines.py -- --units none:running:0-7`).
