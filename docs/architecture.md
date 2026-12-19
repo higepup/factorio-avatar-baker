@@ -101,6 +101,8 @@ render/
                        later) (done, passes.md)
   workers.py           background Blender processes: units and subsets, lock, stamps,
                        resume, progress file (done, workers.md, decision 0023)
+  fingerprint.py       stamp source token: content hash per tier and animation (done,
+                       fingerprint.md, decision 0027)
 output/
   sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,
                        sheet size checker (sheets.md, decision 0011)

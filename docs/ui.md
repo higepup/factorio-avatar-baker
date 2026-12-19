@@ -80,11 +80,13 @@ changed):
 
 1. refuses while a session is busy, with invalid names (below), outside the working copy
    (decision 0007), without an armature or with missing required bones;
-2. **saves only when needed**: `file_changed()` (`bpy.data.is_dirty`) or no render scene yet
-   → `render.scene.build`, then `save_mainfile`. An unchanged file keeps its source token, so
-   frames already rendered are kept and only missing ones render (resume);
-3. `source_token(blend, external_files())`, so a re-exported texture or a changed linked
-   library discards the selected units' frames too ([workers.md](workers.md#stamps-stale-frames));
+2. **saves when needed** (the children read the saved file): `file_changed()`
+   (`bpy.data.is_dirty`) or no render scene yet → `render.scene.build`, then `save_mainfile`;
+3. `fingerprint.unit_sources(scene)`: a content hash per tier and animation, not the file, so
+   a save that changes nothing visible (Ctrl+S, Preview Pose, names) keeps every frame and
+   only missing ones render (resume); a changed mesh, material, texture file, rig or render
+   setting discards the selected units' frames, a changed outfit or action only its tier's
+   or animation's ([fingerprint.md](fingerprint.md));
 4. `start_render(<copy>_frames/, select_units(tiers), workers, ...)`. On `RenderBusy` it
    attaches to a render an earlier Blender session left running and follows it;
 5. hands the job to a `RenderSession` (`ui/render.py`) and registers the `_tick` timer
@@ -128,8 +130,8 @@ default south = towards the camera), `frame` (0-based).
 
 `Scene.factorio_avatar_baker_output`: `character_name`, `mod_name`, `skin_id`, `title` (blank
 = derived), `output_dir` (`DIR_PATH`, default `//factorio_mods`), `workers` (default 2).
-Editing them marks the file changed like any edit, so the next Render saves and re-renders
-its selection; use Write Mod after changing only names.
+Editing them marks the file changed, so the next Render saves it, but they aren't in the
+source token: the frames are kept. Write Mod rewrites the mod without starting a render.
 
 ## Timeline (`ui/preview.py`)
 
@@ -150,8 +152,9 @@ Checks: `tests/blender/render_panel_check.py` (headless end to end: the test rig
 working copy with every mech frame but hover already rendered and stamped; Render on mech
 resumes with two real child Blenders, the timer callback is run by hand, the mod's sheets
 pass `check_sheets`; a second Render is refused, Stop stops; rendering the tier again keeps
-info.json's version and every Lua byte; Write Mod after a title change too; a changed file
-is saved and its frames start over). Headless `bpy.data.is_dirty` doesn't follow edits as the UI
+info.json's version and every Lua byte; Write Mod after a title change too; a file
+with unsaved but invisible changes is saved and keeps its frames; a material change starts
+them over). Headless `bpy.data.is_dirty` doesn't follow edits as the UI
 does (Python writes push no undo step), so the check replaces `operators.file_changed`. `tests/test_ui_render.py` (no Blender: names, time
 left, the session with fake workers and a fake export), `tests/test_export.py` (version kept
 on re-export, bumped on a Lua change; a partly rendered tier writes nothing).

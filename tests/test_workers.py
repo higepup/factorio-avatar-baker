@@ -134,30 +134,22 @@ def test_stamps_discard_only_stale_units(tmp_path):
     assert workers.apply_stamps(tmp_path, [b], "OTHER", "src1") == [b]
 
 
-def test_source_token_follows_file(tmp_path):
-    blend = tmp_path / "copy.blend"
-    blend.write_bytes(b"one")
-    token = workers.source_token(blend)
-    assert workers.source_token(blend) == token
-    blend.write_bytes(b"other content")
-    assert workers.source_token(blend) != token
-
-
-def test_source_token_follows_external_files(tmp_path):
-    """A texture re-exported in place (the .blend unchanged) still gives a new token."""
-    blend = tmp_path / "copy.blend"
-    blend.write_bytes(b"blend")
-    texture = tmp_path / "Body.png"
-    texture.write_bytes(b"one")
-    gone = tmp_path / "gone.png"
-    token = workers.source_token(blend, [texture, gone])
-    assert workers.source_token(blend, [gone, texture]) == token
-    assert token.startswith(workers.source_token(blend))
-    texture.write_bytes(b"other content")
-    assert workers.source_token(blend, [texture, gone]) != token
-    after = workers.source_token(blend, [texture, gone])
-    gone.write_bytes(b"now here")
-    assert workers.source_token(blend, [texture, gone]) != after
+def test_source_per_unit(tmp_path):
+    """A source function gives each unit its own token: a change seen by one unit (its
+    outfit, its action) discards only that unit's frames."""
+    a = workers.Unit("mech", "idle_with_gun_in_air", 0)
+    b = workers.Unit("mech", "idle_with_gun_in_air", 1)
+    c = workers.Unit("heavy", "idle", 0)
+    tokens = {a: "x", b: "x", c: "y"}
+    workers.apply_stamps(tmp_path, [a, b, c], "CYCLES", tokens.__getitem__)
+    for unit in (a, b, c):
+        _touch_frames(tmp_path, unit, range(unit.frames()))
+    assert workers.apply_stamps(tmp_path, [a, b, c], "CYCLES", tokens.__getitem__) == []
+    tokens[c] = "z"
+    assert workers.apply_stamps(tmp_path, [a, b, c], "CYCLES", tokens.__getitem__) == [c]
+    assert a.missing(tmp_path) == [] and b.missing(tmp_path) == []
+    # A plain string is the same token for every unit.
+    assert workers.unit_source("s", a) == workers.unit_source("s", c) == "s"
 
 
 # --- render with fake children -------------------------------------------------------------
