@@ -8,7 +8,8 @@ that plays the animation. :func:`unit_sources` hashes exactly that, as three par
 
 - **shared**: every ID reachable from the render scene through RNA pointers, walked
   generically (every property, so nothing is forgotten), plus the size and mtime of the
-  files images and linked libraries read from outside the .blend;
+  files images and linked libraries read from outside the .blend, plus the material look
+  (``render/toon.py``) when it isn't the default;
 - **tier**: the look :func:`render.look.apply` puts on for that tier (or, with no look
   saved, the outfit objects' render visibility and shape-key values);
 - **animation**: the action :func:`motion.actions.action_for` plays for (tier, animation),
@@ -32,7 +33,7 @@ import math
 import os
 import posixpath
 
-from . import look
+from . import look, toon
 from . import scene as render_scene
 
 #: Bump when the walk changes (what is hashed or how), so old stamps don't match by chance.
@@ -111,6 +112,12 @@ _POSE_CHANNELS = {"location", "rotation_quaternion", "rotation_euler", "rotation
 #: Custom property on the armature where the render remembers the file's pose
 #: (``motion.actions.FILE_POSE``): hashed per animation through ``file_pose``.
 _FILE_POSE = "fab_file_pose"
+#: Custom properties hashed elsewhere or not at all: the outfit store (per tier), the file
+#: pose (per animation) and the material look keys. The look counts through
+#: :func:`look_part` (what the render applies), not as the raw keys: setting Original again
+#: or the outline under Original writes them without changing a pixel.
+_OWN_KEYS = frozenset({look.STORE_KEY, _FILE_POSE, toon.LOOK_KEY, toon.OUTLINE_KEY,
+                       toon.APPLIED_KEY})
 #: The armature's own transform: the render turns it; hashed as the heading-free matrix.
 _ARMATURE_TRANSFORM = {"location", "rotation_euler", "rotation_quaternion",
                        "rotation_axis_angle", "rotation_mode"}
@@ -312,8 +319,8 @@ class Walker:
             out.append(inner)
 
     def id_properties(self, struct, out):
-        """Custom properties (``struct["name"]``), but not the extension's panel settings,
-        the outfit store (a per-tier part) nor the remembered file pose (per animation)."""
+        """Custom properties (``struct["name"]``), but not the extension's panel settings
+        nor ``_OWN_KEYS`` (outfit store, file pose, material look keys)."""
         try:
             keys = sorted(struct.keys())
         except (TypeError, AttributeError):
@@ -323,8 +330,7 @@ class Walker:
         for key in keys:
             # Registered properties (Cycles', ours) are walked above; their storage only
             # appears here once written, so it would differ between sessions.
-            if key in SCENE_SETTINGS or key in (look.STORE_KEY, _FILE_POSE) \
-                    or key in registered:
+            if key in SCENE_SETTINGS or key in _OWN_KEYS or key in registered:
                 continue
             value = struct[key]
             if hasattr(value, "to_dict"):
@@ -566,6 +572,14 @@ def tier_part(scene, tier_id) -> str:
     return _sha(json.dumps(rows))
 
 
+def look_part(scene):
+    """The material look the render applies (``render/toon.sync`` in ``passes.setup``), or
+    None for the default (original materials), which leaves the token as it was before the
+    look had a panel control."""
+    want = toon.setting(scene)
+    return None if want == toon.wanted(toon.DEFAULT_LOOK, False) else want
+
+
 def unit_sources(scene):
     """``source(unit) -> str`` for ``workers.start_render``: shared + tier + animation part.
     Call it after saving; it reads the open file's data."""
@@ -580,6 +594,9 @@ def unit_sources(scene):
         walker.skip_ids.add(_id_key(action))
     walker.reach(scene)
     shared = _sha(json.dumps(sorted(walker.run().items())))
+    material_look = look_part(scene)
+    if material_look is not None:
+        shared = _sha(json.dumps([shared, material_look]))
 
     action_hashes = {}
     for action in used:

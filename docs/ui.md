@@ -213,8 +213,9 @@ either engine), `resolution` (`"1"` default, `"2"`; `props.resolution_of` gives 
 `look` and `outline` store nothing of their own: get/set read and write the scene's
 `fab_material_look` / `fab_outline` ([toon.md](toon.md#setting)), which the workers read, and
 the setter calls `toon.set_look`, so the materials switch at once. The outline choice is kept
-while the look is Original. A switched look changes the materials, so the source token and
-every frame with it ([fingerprint.md](fingerprint.md)). The other fields: editing them marks
+while the look is Original. A switched look changes the source token and every frame with
+it; back to Original gives the old token again, and setting Original again or the outline
+under Original keeps it ([fingerprint.md](fingerprint.md)). The other fields: editing them marks
 the file changed, so the next Render saves it, but they aren't in the
 source token: the frames are kept. The engine is the exception through the stamp key, not
 the token: switching it renders the units again. Write Mod rewrites the mod without starting a render.
