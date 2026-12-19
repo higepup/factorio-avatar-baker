@@ -192,11 +192,19 @@ def main():
     tail.rotation_quaternion = Quaternion((1.0, 0.0, 0.0), 0.4)
     tail_posed = tokens()[0]
     assert changed(wagged, tail_posed) == set(units) - idle_units, "the file's tail pose"
-    # Preview Pose's action is still assigned: what it left on the channels it keys isn't the
-    # file's pose (the remembered one is).
+    # Preview Pose's action is still assigned: what it leaves on the channels it keys, also
+    # when played to another frame, isn't the file's pose (the remembered one is).
     assert rig.animation_data.action.get("fab_builtin") and rig.get(FILE_POSE) is not None
-    rig.pose.bones["mixamorig:Spine"].rotation_quaternion = Quaternion((0.0, 1.0, 0.0), 0.3)
+    scene.frame_set(scene.frame_current + 1)
     assert changed(tail_posed, tokens()[0]) == set(), "a keyed channel's leftover value"
+    # A hand edit of such a channel is the file's pose (#90): the animations whose action
+    # leaves it unkeyed (the tail action) re-render. Put back, nothing changed.
+    spine = rig.pose.bones["mixamorig:Spine"]
+    played = tuple(spine.rotation_quaternion)
+    spine.rotation_quaternion = Quaternion((0.0, 1.0, 0.0), 0.3)
+    assert changed(tail_posed, tokens()[0]) == idle_units, "a hand edit of a keyed channel"
+    spine.rotation_quaternion = played
+    assert changed(tail_posed, tokens()[0]) == set(), "the hand edit undone"
     keyed = tail_posed
 
     # --- gun hold: only the gun animations ------------------------------------------------------
