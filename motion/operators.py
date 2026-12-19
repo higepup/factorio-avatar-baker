@@ -6,13 +6,14 @@ import os
 import bpy
 
 from ..rig.bone_map import SCENE_ARMATURE
-from .actions import PoseError, make_builtin_actions
+from .actions import PoseError, gun_hold, make_builtin_actions
 from .retarget import import_clips
 
 
 class FACTORIO_AVATAR_BAKER_OT_make_builtin_poses(bpy.types.Operator):
-    """Make the built-in action of every Factorio animation for the avatar's armature.
-    Replaces earlier built-in actions; your own clips are not touched"""
+    """Make the built-in action of every Factorio animation for the avatar's armature, gun
+    animations with the chosen gun hold. Replaces earlier built-in actions; your own clips
+    are not touched"""
 
     bl_idname = "factorio_avatar_baker.make_builtin_poses"
     bl_label = "Make Built-in Poses"
@@ -24,7 +25,7 @@ class FACTORIO_AVATAR_BAKER_OT_make_builtin_poses(bpy.types.Operator):
             self.report({"ERROR"}, "No armature picked: map the bones first")
             return {"CANCELLED"}
         try:
-            actions = make_builtin_actions(armature)
+            actions = make_builtin_actions(armature, gun_hold(context.scene))
         except PoseError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}

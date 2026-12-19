@@ -76,9 +76,9 @@ def test_every_animation_has_a_builtin():
     assert len(poses.ACTION_ANIMATIONS) == len(set(poses.ACTION_ANIMATIONS)) == 8
 
 
-@pytest.mark.parametrize("key", list(poses.builtins()))
+@pytest.mark.parametrize("key", list(poses.all_builtins()))
 def test_builtin_frames_and_keys(key):
-    builtin = poses.builtins()[key]
+    builtin = poses.all_builtins()[key]
     anim = builtin.animation
     start, end = builtin.frame_range
     assert start == 1.0
@@ -93,21 +93,62 @@ def test_builtin_frames_and_keys(key):
         assert all(math.isfinite(c) for c in p.offset)
 
 
-@pytest.mark.parametrize("key", [k for k, b in poses.builtins().items() if b.animation.loop])
+@pytest.mark.parametrize("key", [k for k, b in poses.all_builtins().items() if b.animation.loop])
 def test_loops_end_on_their_start(key):
-    builtin = poses.builtins()[key]
+    builtin = poses.all_builtins()[key]
     assert same_pose(builtin.pose(0.0), builtin.pose(1.0))
 
 
-def test_once_only_animations_chain():
-    builtins = poses.builtins()
-    hover = builtins["idle_with_gun_in_air"].pose(0.0)
-    gun_idle = builtins["idle_with_gun"].pose(0.0)
-    assert same_pose(builtins["take_off"].pose(0.0), gun_idle)
-    assert same_pose(builtins["take_off"].pose(1.0), hover)
-    assert same_pose(builtins["landing"].pose(0.0), hover)
-    assert same_pose(builtins["landing"].pose(1.0), gun_idle)
+@pytest.mark.parametrize("hold", poses.HOLDS)
+def test_once_only_animations_chain(hold):
+    builtins = poses.builtins(hold)
+    suffix = "" if hold == poses.PISTOL else f"+{hold}"
+    hover = builtins["idle_with_gun_in_air" + suffix].pose(0.0)
+    gun_idle = builtins["idle_with_gun" + suffix].pose(0.0)
+    assert same_pose(builtins["take_off" + suffix].pose(0.0), gun_idle)
+    assert same_pose(builtins["take_off" + suffix].pose(1.0), hover)
+    assert same_pose(builtins["landing" + suffix].pose(0.0), hover)
+    assert same_pose(builtins["landing" + suffix].pose(1.0), gun_idle)
     assert hover.offset[2] > 0.5 > gun_idle.offset[2]
+
+
+def test_gun_hold_keys():
+    assert poses.DEFAULT_HOLD == poses.PISTOL
+    assert poses.GUN_ANIMATIONS == {
+        "idle_with_gun", "running_with_gun", "take_off", "landing", "idle_with_gun_in_air"
+    }
+    # Pistol keys stay plain (actions made before the choice existed still match).
+    assert poses.builtin_key("none", "idle_with_gun", poses.PISTOL) == "idle_with_gun"
+    assert poses.builtin_key("none", "idle_with_gun", poses.RIFLE) == "idle_with_gun+rifle"
+    assert poses.builtin_key("heavy", contract.FLIPPED_SHADOW, poses.RIFLE) == (
+        "running_with_gun+rifle"
+    )
+    assert poses.builtin_key("mech", "take_off", poses.RIFLE) == "take_off+rifle"
+    # Non-gun animations are the same action whatever the hold.
+    for tier in contract.TIERS:
+        for anim in tier.animations:
+            base = poses.SHARED.get(anim.name, anim.name)
+            pistol = poses.builtin_key(tier.id, anim.name, poses.PISTOL)
+            rifle = poses.builtin_key(tier.id, anim.name, poses.RIFLE)
+            assert (pistol != rifle) == (base in poses.GUN_ANIMATIONS), (tier.id, anim.name)
+    with pytest.raises(KeyError):
+        poses.builtin_key("none", "idle_with_gun", "bow")
+    every = poses.all_builtins()
+    assert set(every) == set(poses.builtins(poses.PISTOL)) | set(poses.builtins(poses.RIFLE))
+    assert {b.hold for k, b in every.items() if k.endswith("+rifle")} == {poses.RIFLE}
+
+
+def test_rifle_raises_the_left_arm():
+    # Pistol: left arm hangs; rifle: it reaches forward to the barrel. Right arm forward in both.
+    for name in sorted(poses.GUN_ANIMATIONS):
+        pistol = poses.builtins(poses.PISTOL)[name]
+        rifle = poses.builtins(poses.RIFLE)[name + "+rifle"]
+        for frame in pistol.key_frames():
+            p = poses.world_rotations(pistol.pose(pistol.phase(frame)))
+            r = poses.world_rotations(rifle.pose(rifle.phase(frame)))
+            assert poses.rotate(p["leftLowerArm"], DOWN)[1] < 0.5, (name, frame)
+            assert poses.rotate(r["leftLowerArm"], DOWN)[1] > 0.5, (name, frame)
+            assert poses.rotate(r["rightLowerArm"], DOWN)[1] > 0.5, (name, frame)
 
 
 @pytest.mark.parametrize("tier_id", ["none", "mech"])

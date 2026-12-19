@@ -472,15 +472,16 @@ def unit_actions(scene):
     created."""
     from ..contract.animations import TIERS
     from ..motion import poses
-    from ..motion.actions import chosen_action, find_builtin_action
+    from ..motion.actions import chosen_action, find_builtin_action, gun_hold
 
     armature = render_scene.armature_of(scene)
+    hold = gun_hold(scene)
     found = {}
     for t in TIERS:
         for anim in t.animations:
             action = chosen_action(scene, anim.name)
             if action is None and armature is not None:
-                action = find_builtin_action(armature, poses.builtin_key(t.id, anim.name))
+                action = find_builtin_action(armature, poses.builtin_key(t.id, anim.name, hold))
             found[(t.id, anim.name)] = action
     return found
 
@@ -495,6 +496,19 @@ def pose_part(pose, keyed) -> str:
             rows.append([bone, channel, [None if (bone, channel, i) in keyed else repr(v)
                                          for i, v in enumerate(values)]])
     return _sha(json.dumps(rows))
+
+
+def not_made_part(scene, tier_id, animation_name) -> str:
+    """The animation part of a built-in action not made yet. Names the key when it isn't
+    the plain (pistol) one, so switching the gun hold re-renders a gun animation even
+    before its action is made; the plain text is kept so older stamps still match."""
+    from ..motion import poses
+    from ..motion.actions import gun_hold
+
+    key = poses.builtin_key(tier_id, animation_name, gun_hold(scene))
+    if key == poses.builtin_key(tier_id, animation_name):
+        return "built-in, not made yet"
+    return f"built-in {key}, not made yet"
 
 
 def tier_part(scene, tier_id) -> str:
@@ -553,7 +567,10 @@ def unit_sources(scene):
         if unit.tier not in tiers:
             tiers[unit.tier] = tier_part(scene, unit.tier)
         action = actions.get((unit.tier, unit.animation))
-        anim_part = action_hashes[action] if action is not None else "built-in, not made yet"
+        if action is not None:
+            anim_part = action_hashes[action]
+        else:
+            anim_part = not_made_part(scene, unit.tier, unit.animation)
         return _sha(json.dumps([FINGERPRINT_VERSION, shared, tiers[unit.tier], anim_part,
                                 pose_hashes[action]]))[:32]
 

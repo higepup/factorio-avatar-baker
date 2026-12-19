@@ -31,7 +31,7 @@ from mathutils import Matrix, Quaternion, Vector
 from ..contract import humanoid
 from ..rig import bone_map
 from . import poses
-from .props import SCENE_ACTIONS
+from .props import GUN_HOLD, SCENE_ACTIONS
 
 #: Custom property on a built-in action: its key in :func:`poses.builtins`.
 BUILTIN_KEY = "fab_builtin"
@@ -227,7 +227,7 @@ def make_builtin_action(armature, key, rig=None):
 
     The action is not assigned; it has a fake user so it's saved with the file.
     """
-    builtin = poses.builtins()[key]
+    builtin = poses.all_builtins()[key]
     rig = rig or Rig(armature)
     own_pose = {pb.name: pb.matrix_basis.copy() for pb in armature.pose.bones}
     pose_bones = armature.pose.bones
@@ -261,10 +261,11 @@ def find_builtin_action(armature, key):
     return None
 
 
-def make_builtin_actions(armature):
-    """Create (or re-create) every built-in action for ``armature``: ``{key: action}``."""
+def make_builtin_actions(armature, hold=poses.PISTOL):
+    """Create (or re-create) every built-in action for ``armature`` with the gun ``hold``:
+    ``{key: action}``. The other hold's gun actions are left as they are."""
     rig = Rig(armature)
-    return {key: make_builtin_action(armature, key, rig) for key in poses.builtins()}
+    return {key: make_builtin_action(armature, key, rig) for key in poses.builtins(hold)}
 
 
 # --- which action plays an animation -----------------------------------------------------
@@ -276,13 +277,19 @@ def chosen_action(scene, animation_name):
     return getattr(getattr(scene, SCENE_ACTIONS), name)
 
 
+def gun_hold(scene):
+    """How the built-in gun animations hold the gun: ``poses.PISTOL`` or ``poses.RIFLE``."""
+    hold = getattr(getattr(scene, SCENE_ACTIONS), GUN_HOLD, poses.DEFAULT_HOLD)
+    return hold if hold in poses.HOLDS else poses.DEFAULT_HOLD
+
+
 def action_for(scene, armature, tier_id, animation_name):
     """The action that plays ``animation_name`` on ``tier_id``: the user's pick, else the
-    built-in one (made now if it doesn't exist yet)."""
+    built-in one for the scene's gun hold (made now if it doesn't exist yet)."""
     action = chosen_action(scene, animation_name)
     if action is not None:
         return action
-    key = poses.builtin_key(tier_id, animation_name)
+    key = poses.builtin_key(tier_id, animation_name, gun_hold(scene))
     return find_builtin_action(armature, key) or make_builtin_action(armature, key)
 
 

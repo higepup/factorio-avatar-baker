@@ -15,7 +15,7 @@
 | Bones | one row per required bone: green found, red missing, a dropdown each | `set_bone(humanoid_bone)` (ui) |
 | Optional Bones (in Bones, closed) | the same rows for the optional bones (plain when unmapped) | `set_bone` |
 | Outfits | one row per contract tier, a tick when saved | `save_outfit`, `load_outfit` (ui); Load is greyed when neither the tier nor No armor is saved |
-| Animations | one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (`Scene.factorio_avatar_baker_actions`; empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
+| Animations | "Built-in gun hold" Pistol / Rifle buttons (`gun_hold` on `Scene.factorio_avatar_baker_actions`, default Pistol; [motion.md](motion.md#gun-hold)), then one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
 | Preview | tier, animation, facing, frame | `preview_pose` (ui) |
 | Render | character, mod name, skin id, title, output folder, workers; the resulting mod and skin id; Render Everything, Render per tier, Write Mod and Export Zip, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod`, `export_zip` (ui) |
 
