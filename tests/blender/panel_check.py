@@ -155,8 +155,37 @@ def main():
     hold = getattr(getattr(scene, SCENE_ACTIONS), GUN_HOLD)
     check(hold == "pistol", f"gun hold default {hold!r}")
 
-    # --- quality and resolution: defaults Fast and 1×; a switch from a written mod warns ---
+    # --- no bundled clips in the repo: the Animations panel says so ----------------------
+    from factorio_avatar_baker.motion import bundled
+    if not bundled.available():
+        notes = [e[1] for e in draw_all(panel, bpy.context) if e[0] == "label"]
+        check("This build has no bundled clips" in notes, "no note about bundled clips")
+
+    # --- look: Original materials by default, Clean toon and outline from the panel -------
+    from factorio_avatar_baker.render import toon
     output = getattr(scene, SCENE_OUTPUT)
+    check({"look", "outline"} <= drawn, "no look / outline rows in Render")
+    check((output.look, output.outline) == ("original", False),
+          f"look defaults {output.look!r}, {output.outline!r}")
+    toon_cube = add_cube("ToonCube")
+    toon_cube.data.materials.append(bpy.data.materials.new("Skin"))
+    output.look = "clean_toon"
+    check(toon.applied(scene) == {"look": "clean_toon", "outline": False},
+          f"clean toon not applied: {toon.applied(scene)}")
+    check(toon_cube.material_slots[0].material.name.startswith("FAB Toon"),
+          f"slot {toon_cube.material_slots[0].material.name}")
+    output.outline = True
+    check(toon.applied(scene) == {"look": "clean_toon", "outline": True}, "outline not applied")
+    check(scene.get(toon.LOOK_KEY) == "clean_toon" and scene.get(toon.OUTLINE_KEY) is True,
+          "look not stored on the scene for the workers")
+    output.look = "original"
+    check(toon.applied(scene) == {"look": "original", "outline": False}, "original not back")
+    check(toon_cube.material_slots[0].material.name == "Skin", "original material not back")
+    check(output.outline, "outline choice forgotten while Original")
+    output.outline = False
+    bpy.data.objects.remove(toon_cube)
+
+    # --- quality and resolution: defaults Fast and 1×; a switch from a written mod warns ---
     check({"quality", "resolution"} <= drawn, "no quality / resolution rows in Render")
     check((output.quality, output.resolution) == ("FAST", "1"),
           f"defaults {output.quality!r}, {output.resolution!r}")

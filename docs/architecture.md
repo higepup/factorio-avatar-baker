@@ -88,7 +88,12 @@ motion/
   actions.py           pose → slotted action on a mapped armature; action_for() picks the
                        user's action or the built-in (decision 0013)
   props.py             Scene.factorio_avatar_baker_actions: an Action pointer per animation
-  operators.py         make_builtin_poses, import_clips
+  operators.py         make_builtin_poses, import_clips, use_bundled_clips
+  bundle.py            bundled CC0 clips as data: which clip plays which animation, layer
+                       masks, the hover slice, clip names; no bpy (decision 0039)
+  bundled.py           the bundle file → UAL actions on the avatar, picked; writes the
+                       bundle (motion.md, decision 0039)
+  bundled/             ual_clips.blend (built locally, not yet committed) and CREDITS.txt
   retarget.py          FBX clips (any mapped rig) → mx_<file> actions via world-space rest-relative rotations
                        (decisions 0006, 0017, 0022)
   sample.py            action frame range → N evenly spaced sample times (plain floats);
@@ -127,7 +132,8 @@ ui/
                        (decisions 0024, 0032, 0035); export_zip (decision 0028)
   overlay.py           crop-box overlay: gpu draw handler in the camera view (decision 0032)
   props.py             Scene.factorio_avatar_baker_preview (tier, animation, facing, frame),
-                       Scene.factorio_avatar_baker_output (mod names, output folder, workers)
+                       Scene.factorio_avatar_baker_output (mod names, output folder, look,
+                       engine, workers, quality, resolution)
   preview.py           timeline range for a clip, facing → direction; no bpy
   mapping.py           bone list rows (found/missing/unmapped), a bone fix, import add-on
                        hints; no bpy

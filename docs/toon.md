@@ -15,7 +15,9 @@ Scene custom properties (saved in the .blend, so the render workers see them):
 | `fab_material_applied` (`APPLIED_KEY`) | JSON `{"look", "outline"}` of what is on the materials now |
 
 `render/passes.setup` calls `sync(scene)` before every frame ([passes.md](passes.md)); it does
-nothing while the applied look matches the setting. No panel control yet (M2-15).
+nothing while the applied look matches the setting. The panel's Look and Outline rows
+(Render panel, [ui.md](ui.md#settings-uipropspy)) are views of these properties: setting one
+calls `set_look`, so the materials change at once and the viewport shows the look.
 
 ## API
 

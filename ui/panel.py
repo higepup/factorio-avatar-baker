@@ -4,8 +4,8 @@
 One parent panel with a sub-panel per step: Avatar (import hints, textures, armature,
 Map Bones, digitigrade warning), Bones (the required bones, green found / red missing, a
 dropdown each; Optional Bones below, closed), Outfits (Save/Load per tier), Animations
-(built-in poses, clip import, the clip per animation), Preview, and Render (mod names,
-output folder, render buttons, progress).
+(built-in poses, bundled clips, clip import, the clip per animation), Preview, and Render
+(mod names, output folder, look, engine and quality, render buttons, progress, Export Zip).
 Buttons call the rig and motion operators and the panel's own (``ui/operators.py``);
 nothing is done here but drawing.
 """
@@ -15,10 +15,11 @@ from pathlib import Path
 import bpy
 
 from ..contract.animations import TIERS
+from ..motion import bundle, bundled
 from ..motion.poses import ACTION_ANIMATIONS
 from ..motion.props import GUN_HOLD, SCENE_ACTIONS
 from ..output.mod import ModError
-from ..render import look
+from ..render import look, toon
 from ..render.scene import armature_of
 from ..rig import detect
 from ..rig.bone_map import SCENE_ARMATURE, missing_required, read_map, valid_map
@@ -197,6 +198,13 @@ class FACTORIO_AVATAR_BAKER_PT_animations(_Panel, bpy.types.Panel):
         row = layout.row(align=True)
         row.operator(f"{OPS}.make_builtin_poses", icon="POSE_HLT")
         row.operator(f"{OPS}.import_clips", icon="IMPORT")
+        if bundled.available():
+            row = layout.row(align=True)
+            row.operator(f"{OPS}.use_bundled_clips", icon="ACTION")
+            row.operator("wm.url_open", text="", icon="URL").url = bundle.CREDIT_URL
+            layout.label(text=bundle.CREDIT)
+        else:
+            layout.label(text="This build has no bundled clips", icon="INFO")
         actions = getattr(context.scene, SCENE_ACTIONS)
         row = layout.row()
         row.label(text="Built-in gun hold:")
@@ -283,6 +291,10 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         settings = getattr(context.scene, SCENE_OUTPUT)
+        session = render_ui.current
+        busy = session is not None and session.busy
+
+        # The mod: its names and where it goes.
         column = layout.column(align=True)
         for name in ("character_name", "mod_name", "skin_id", "title"):
             column.prop(settings, name)
@@ -296,9 +308,16 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
         else:
             layout.label(text=f"Mod {spec.name} · skin {spec.skin_id}", icon="PACKAGE")
         layout.prop(settings, "output_dir")
-        session = render_ui.current
+
+        # How the sprites look and render.
+        layout.separator()
         row = layout.row()
-        row.enabled = session is None or not session.busy  # a running render keeps its engine
+        row.prop(settings, "look", expand=True)
+        row = layout.row()
+        row.enabled = settings.look == toon.CLEAN_TOON
+        row.prop(settings, "outline")
+        row = layout.row()
+        row.enabled = not busy  # a running render keeps its engine
         row.prop(settings, "engine")
         layout.prop(settings, "workers")
         row = layout.row()
@@ -319,7 +338,9 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
             layout.label(text="2× takes about 3× as long to render", icon="INFO")
         draw_fit(layout, short=True)  # a warning only: Render stays enabled
 
-        if session is not None and session.busy:
+        # Render, then the mod as a folder and as a zip to share.
+        layout.separator()
+        if busy:
             layout.progress(factor=session.fraction, type="BAR", text=session.status())
             if session.phase == render_ui.RENDERING:
                 layout.operator(f"{OPS}.stop_render", icon="CANCEL")

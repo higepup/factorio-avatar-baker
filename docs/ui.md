@@ -15,9 +15,9 @@
 | Bones | one row per required bone: green found, red missing, a dropdown each | `set_bone(humanoid_bone)` (ui) |
 | Optional Bones (in Bones, closed) | the same rows for the optional bones (plain when unmapped) | `set_bone` |
 | Outfits | one row per contract tier, a tick when saved | `save_outfit`, `load_outfit` (ui); Load is greyed when neither the tier nor No armor is saved |
-| Animations | "Built-in gun hold" Pistol / Rifle buttons (`gun_hold` on `Scene.factorio_avatar_baker_actions`, default Pistol; [motion.md](motion.md#gun-hold)), then one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
+| Animations | Use Bundled Clips with a link to the pack and the credit line, or "This build has no bundled clips" ([motion.md](motion.md#bundled-clips-bundlepy-bundledpy)); "Built-in gun hold" Pistol / Rifle buttons (`gun_hold` on `Scene.factorio_avatar_baker_actions`, default Pistol; [motion.md](motion.md#gun-hold)), then one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (empty = built-in) | `make_builtin_poses`, `import_clips`, `use_bundled_clips` (motion), `wm.url_open` |
 | Preview | tier, animation, facing, frame; Crop Boxes toggle, the fit hint, the last fit check (red box, one line per animation) | `preview_pose`, `check_fit` (ui) |
-| Render | character, mod name, skin id, title, output folder, engine (Cycles / EEVEE; greyed while a render runs), workers, Quality (Fast / Best) and Resolution (1× / 2×) as expanded rows, a red box when the resolution differs from the written mod's ("…the mod version goes up…") or a note that 2× takes about 3× as long; "N crop-box warning(s): see Preview" after a check that found some; the resulting mod and skin id; Render Everything, Render per tier, Write Mod and Export Zip, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod`, `export_zip` (ui) |
+| Render | three groups split by separators. The mod: character, mod name, skin id, title, the resulting mod and skin id (or the name error), output folder. The sprites: Look (Original materials / Clean toon, expanded) and Outline (greyed unless Clean toon), engine (Cycles / EEVEE; greyed while a render runs), workers, Quality (Fast / Best) and Resolution (1× / 2×) as expanded rows, a red box when the resolution differs from the written mod's ("…the mod version goes up…") or a note that 2× takes about 3× as long; "N crop-box warning(s): see Preview" after a check that found some. The output: Render Everything, Render per tier, Write Mod and Export Zip (or a progress bar and Stop while busy), the last result | `render(tier)`, `stop_render`, `write_mod`, `export_zip` (ui) |
 
 All ids are under `factorio_avatar_baker.`. The panel draws the rig and motion operators;
 it never re-implements them.
@@ -204,12 +204,19 @@ it; `props.animation_of` falls back to the tier's first), `facing` (8 compass po
 default south = towards the camera), `frame` (0-based).
 
 `Scene.factorio_avatar_baker_output`: `character_name`, `mod_name`, `skin_id`, `title` (blank
-= derived), `output_dir` (`DIR_PATH`, default `//factorio_mods`), `engine` (enum from
+= derived), `output_dir` (`DIR_PATH`, default `//factorio_mods`), `look` (`original`
+default, `clean_toon`) and `outline` (bool), `engine` (enum from
 `passes.engine_choices()`, default Cycles), `workers` (default 2 for either engine: #32
 measured the same scaling for both, [prototype-lessons.md](prototype-lessons.md#on-a-gpu-desktop-the-owners-test-avatar)),
 `quality` (`FAST` default, `BEST`; [passes.md](passes.md#quality-presets), applies to
 either engine), `resolution` (`"1"` default, `"2"`; `props.resolution_of` gives the int).
-Editing them marks the file changed, so the next Render saves it, but they aren't in the
+`look` and `outline` store nothing of their own: get/set read and write the scene's
+`fab_material_look` / `fab_outline` ([toon.md](toon.md#setting)), which the workers read, and
+the setter calls `toon.set_look`, so the materials switch at once. The outline choice is kept
+while the look is Original. A switched look changes the source token and every frame with
+it; back to Original gives the old token again, and setting Original again or the outline
+under Original keeps it ([fingerprint.md](fingerprint.md)). The other fields: editing them marks
+the file changed, so the next Render saves it, but they aren't in the
 source token: the frames are kept. The engine is the exception through the stamp key, not
 the token: switching it renders the units again. Write Mod rewrites the mod without starting a render.
 
@@ -241,7 +248,9 @@ does (Python writes push no undo step), so the check replaces `operators.file_ch
 left, the session with fake workers and a fake export), `tests/test_export.py` (version kept
 on re-export, bumped on a Lua change; a partly rendered tier writes nothing).
 `tests/blender/fit_check.py` (headless: Check Fit's lines, `fit.steps` slices and cancel, Render enabled with a warning, the overlay handler; [fit.md](fit.md)). `tests/test_fit_job.py` (`poll_fit`, `follow_fit`: lines reach the panel only through the timer). `tests/blender/panel_check.py` (headless: draws each panel into a recording layout,
-checks every button's operator and field exist, the Quality / Resolution defaults and the
+checks every button's operator and field exist, the "no bundled clips" note, the Look
+default and switching it (toon materials on, outline, the scene properties, originals
+back), the Quality / Resolution defaults and the
 2× warning after a mod written at 1×, runs Map Bones, built-in poses, Save/Load
 and Preview, plays the timeline frame by frame), `tests/test_ui_preview.py` (no Blender).
 `tests/blender/mapping_ui_check.py` (headless: VRoid-named and MMD-named digitigrade rigs
@@ -250,7 +259,11 @@ mapped by Map Bones, then a cleared, a moved and a renamed (stale) bone fixed th
 fixes kept after save and reopen; passes with `bpy` 4.5 and 5.1), `tests/test_ui_mapping.py`
 (no Blender).
 
-*Unverified (`needs-local`):* drawing in a real sidebar (row colours, the bone search
+`tests/blender/bundled_clips_check.py` (headless: Use Bundled Clips, [motion.md](motion.md#bundled-clips-bundlepy-bundledpy)).
+
+*Unverified (`needs-local`):* the Look row switching a real avatar's materials in the
+viewport; Use Bundled Clips with the real bundle on a VRM and a PMX avatar, rendered and
+exported to a zip that plays in Factorio; drawing in a real sidebar (row colours, the bone search
 dropdown, greyed Render with its tooltip, hint links opening the browser), a real VRM and
 PMX avatar mapped and fixed, file dialogs of Find Textures and Import Clips, camera view and Space playback on 4.5 and 5.1 with a real avatar; the progress
 bar updating and Blender staying usable during a render and while packing; Export Zip's file

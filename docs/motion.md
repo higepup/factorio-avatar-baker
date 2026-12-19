@@ -1,10 +1,11 @@
 # Motion: built-in poses, clips and the action per animation
 
-`motion/poses.py` (no bpy), `motion/actions.py`, `motion/retarget.py`, `motion/props.py`,
-`motion/operators.py`. Intent: `design/features/animations.md`. Approach:
+`motion/poses.py` (no bpy), `motion/actions.py`, `motion/retarget.py`, `motion/bundle.py`
+(no bpy), `motion/bundled.py`, `motion/props.py`, `motion/operators.py`. Intent: `design/features/animations.md`. Approach:
 [decision 0013](decisions/0013-builtin-poses-and-action-setting.md) (poses),
 [0006](decisions/0006-world-space-retarget.md) and [0017](decisions/0017-clip-import.md) (clips),
-[0031](decisions/0031-gun-hold-builtin-actions.md) (gun hold).
+[0031](decisions/0031-gun-hold-builtin-actions.md) (gun hold),
+[0039](decisions/0039-bundled-clips.md) (bundled clips).
 Sampling: [contract.md](contract.md) (`motion/sample.py`).
 
 ## Poses in humanoid terms (`poses.py`)
@@ -144,6 +145,65 @@ with a different one. `tests/blender/retarget_sources_check.py` runs the same cl
 Quaternius-named rig (`root` carrying the travel, A-pose arms, leaf bones, facing +X, 15 %
 larger) and from a rig with unknown names (topology map): same results.
 
+## Bundled clips (`bundle.py`, `bundled.py`)
+
+[Decision 0039](decisions/0039-bundled-clips.md); which clips and why:
+[cc0-clips.md](cc0-clips.md#decided).
+
+- **The file:** `motion/bundled/ual_clips.blend` (shipped in the extension zip, credit in
+  `motion/bundled/CREDITS.txt`): one source armature `UAL_Rig` (no mesh, no animation) and
+  one action per clip of `bundle.CLIPS` (`Idle_Loop`, `Pistol_Idle_Loop`,
+  `Pistol_Aim_Neutral`, `Jog_Fwd_Loop`, `Jump_Start`, `Jump_Land`, `Jump_Loop`), each with
+  `fab_bundle_clip` = its clip name. **Not in the repo yet**: the pack downloads from itch.io,
+  so the owner builds it (`needs-local`, [dev.md](dev.md#bundled-clips)). Without it
+  `bundled.available()` is false and the panel says "This build has no bundled clips".
+- **Recipes** (`bundle.RECIPES`, one per animation but mining, which stays the built-in
+  swing):
+
+  | Animation | Base clip | Layer |
+  |---|---|---|
+  | idle | `Idle_Loop` | |
+  | idle_with_gun | `Pistol_Idle_Loop` | |
+  | running | `Jog_Fwd_Loop` | |
+  | running_with_gun | `Jog_Fwd_Loop` | upper body from `Pistol_Aim_Neutral` |
+  | take_off / landing | `Jump_Start` / `Jump_Land` | arms from `Pistol_Aim_Neutral` |
+  | idle_with_gun_in_air | `Jump_Loop`, 6-frame slice forward and back (12 frames) | arms from `Pistol_Aim_Neutral` |
+
+- **Layer** (`bundled.layered`): the upper clip's pose at its first key, held. Masks
+  (`bundle.mask_bones`): `upper_body` = spine and every spec descendant (head, arms,
+  fingers), `arms` = both shoulders down. Each masked bone's world rotation becomes
+  `W_base[anchor] · W_upper[anchor]⁻¹ · W_upper[bone]`, anchor = the spec parent of the mask
+  (hips, upperChest): the clip's local rotations below the anchor, so the arms stay on a
+  chest that crouches or leans. Hips offset and travel removal from the base only.
+- **Slice** (`bundle.sample_plan`): base key times up to `HOVER_SLICE` frames after the
+  first, then back down; action frames run on from the first key, so the action ends on its
+  first pose and loops.
+- **Retarget**: `retarget.Source` per clip on the appended `UAL_Rig` (mapped like any source,
+  the `unreal` scheme), `Rig.bases_world` on the avatar, the shared writer. Action
+  `UAL <animation> (<armature>)`, custom properties `fab_bundled` (animation) and
+  `fab_armature`; fake user, manual frame range, not cyclic, not assigned. Made again in
+  place (`find_bundled_action`), so picks survive.
+- **Operator** `factorio_avatar_baker.use_bundled_clips` (greyed without the file or an
+  armature): `use_bundled_clips(scene, armature)` appends the bundle
+  (`bpy.data.libraries.load`, append), makes every recipe's action, removes what it appended
+  (objects, armature, actions, the library record), then picks each action where the pick is
+  empty or already a bundled action; a clip of the user's own stays (reported). Undoable.
+- **Building it** (`write_bundle(path, armature, {clip: action})`): copies of the armature
+  (no animation, parent or constraints) and the actions, written with
+  `bpy.data.libraries.write(compress=True)`. `scripts/build_bundled_clips.py` imports the
+  pack (FBX or glTF files or folders), finds the rig with `bone_map.pick_armature` and each
+  clip by name (`bundle.match_clips`: case, `_`, `-`, spaces and `Armature|` prefixes
+  ignored; `_RM` root-motion twins never match; a file with one clip goes by its file name),
+  checks every clip retargets, and writes the file.
+
+Checked in `tests/blender/bundled_clips_check.py` (synthetic Quaternius-named pack, one
+FBX per clip, through the build script; 361 KB; onto a VRoid-named and an MMD-named avatar:
+picks, the user's own idle kept, nothing left behind, gun-run legs equal the run's and its
+right arm forward, jump and hover arms forward, the hover loops, a second use rewrites in
+place, Preview Pose plays a pick) and `tests/test_bundle.py` (no Blender). *Unverified until
+the real pack is built (`needs-local`):* the pack's file and action names, its size, how the
+layered clips look on a real avatar.
+
 ## The action per animation (`props.py`)
 
 `Scene.factorio_avatar_baker_actions`: a property group with one `Action` pointer per name
@@ -153,7 +213,8 @@ per animation name for all tiers; the flipped shadow follows `running_with_gun`.
 `action_for(scene, armature, tier, animation)` → the pick, else the built-in for the scene's
 gun hold (made if missing). The group also holds `gun_hold` (`pistol` | `rifle`). Read by attribute (5.0+ hides registered properties from `id["…"]`).
 
-Operator `factorio_avatar_baker.make_builtin_poses`: makes every built-in action for the
+Operators `make_builtin_poses`, `import_clips` and `use_bundled_clips` (above) make actions;
+the last also picks them. `factorio_avatar_baker.make_builtin_poses`: makes every built-in action for the
 scene's armature (`Scene.factorio_avatar_baker_armature`) with the scene's gun hold. The panel shows one dropdown per
 setting and previews it with the timeline set to the action's range ([ui.md](ui.md)).
 

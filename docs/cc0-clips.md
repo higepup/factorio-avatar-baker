@@ -72,7 +72,14 @@ UAL1 `Idle_Loop`, `Pistol_Idle_Loop`, `Pistol_Aim_Neutral`, `Jog_Fwd_Loop`, `Jum
   overhead, strike down, hit at a fixed phase (frame 19 of 26), so it works on any avatar and the hit phase is
   exact by construction. Users can still import their own mining clip.
 - **Credit:** a CC0 notice crediting Quaternius with a link to the pack page
-  (https://quaternius.com/packs/universalanimationlibrary.html) sits next to the bundled .blend.
+  (https://quaternius.com/packs/universalanimationlibrary.html) sits next to the bundled .blend
+  (`motion/bundled/CREDITS.txt`); the panel shows a credit line and a link.
+
+Status: the code is in (`motion/bundle.py`, `bundled.py`, Use Bundled Clips,
+[motion.md](motion.md#bundled-clips-bundlepy-bundledpy)); the .blend itself is built from the
+free Standard download with `scripts/build_bundled_clips.py` ([dev.md](dev.md#bundled-clips))
+and isn't committed yet. Rifle: the built-in rifle hold applies to built-in gun animations
+only; a bundled gun clip keeps its pistol arms.
 
 No other CC0 source found with a pickaxe or gun-run clip on a humanoid rig: CMU mocap (free incl.
 redistribution) is raw BVH and noisy; commercial mining sets on Fab aren't CC0.

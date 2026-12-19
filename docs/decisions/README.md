@@ -51,3 +51,4 @@ Consequences: what this makes easy / hard
 | [0036](0036-eevee-shadow-white-ground.md) | EEVEE shadow: white diffuse ground lit by the sun alone, alpha = 1 − linear brightness |
 | [0037](0037-engine-in-stamp-key.md) | Engine option: a scene setting in the stamp key, not the source token; one worker default for both engines |
 | [0038](0038-quality-presets-and-resolution.md) | Quality presets per engine (Fast default); 2× a resolution factor with its own frame folder, in the Lua and the stamp key |
+| [0039](0039-bundled-clips.md) | Bundled clips: source actions in one .blend, retargeted and picked on a button press |
