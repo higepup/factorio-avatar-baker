@@ -55,6 +55,16 @@ the parent before the copy is made, so stripping can't cause re-renders.
 
 ## Waiting and failure
 
+- The copy maker (`workers.make_copy`) keeps its heartbeat like a worker: a background
+  thread rewrites `beat` every `COPY_BEAT` (10 s), and `render_copy.make` calls `beat()`
+  between its steps (after finding what to keep, deleting, purging, saving). The two share
+  a lock, a beat that can't be written (file held open past the retries) is skipped rather
+  than failing the copy, and the thread is stopped before the final state is written. A single Blender call
+  that holds Python's lock (a very long save or purge) pauses the thread; only such one
+  step taking longer than `STALE_AFTER` still fails the workers. Opening the setup file
+  happens before any Python runs and is covered by the state the parent pre-writes. Why:
+  [decision 0033](decisions/0033-copy-maker-heartbeat.md).
+
 - Workers (`workers.wait_for_copy`) look at the state every 0.5 s and keep their heartbeat;
   a `stop` file stops them. A failed copy, a copy maker without heartbeat for
   `STALE_AFTER`, or a state with another key fails them with `RenderCopyError`.
@@ -69,7 +79,7 @@ the parent before the copy is made, so stripping can't cause re-renders.
 ## Checks
 
 - `tests/test_workers.py` (fake children): render from the copy, reuse, a new key makes it
-  again, copy failure and a killed copy maker fail the render, stop while making it, lock
+  again, the copy maker's heartbeat (thread and `beat()`, stopped on done and on failure), copy failure and a killed copy maker fail the render, stop while making it, lock
   across sessions, command lines (only the copy maker opens the setup file),
   `wait_for_copy`, `shown_names`, `copy_key`.
 - `tests/blender/render_copy_check.py` (`bpy` module or binary): the setup file's bytes and
@@ -83,4 +93,4 @@ the parent before the copy is made, so stripping can't cause re-renders.
   setup file's bytes stay the same, the copy is reused on the next Render.
 
 *Unverified (needs-local):* RAM saved per worker and time to make the copy on a real avatar
-(~150 MB file); Windows (renaming the copy while nothing has it open).
+(~150 MB file), and whether one of its steps alone gets near `STALE_AFTER`; Windows (renaming the copy while nothing has it open).
