@@ -296,6 +296,10 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
         else:
             layout.label(text=f"Mod {spec.name} · skin {spec.skin_id}", icon="PACKAGE")
         layout.prop(settings, "output_dir")
+        session = render_ui.current
+        row = layout.row()
+        row.enabled = session is None or not session.busy  # a running render keeps its engine
+        row.prop(settings, "engine")
         layout.prop(settings, "workers")
         row = layout.row()
         row.prop(settings, "quality", expand=True)
@@ -315,7 +319,6 @@ class FACTORIO_AVATAR_BAKER_PT_render(_Panel, bpy.types.Panel):
             layout.label(text="2× takes about 3× as long to render", icon="INFO")
         draw_fit(layout, short=True)  # a warning only: Render stays enabled
 
-        session = render_ui.current
         if session is not None and session.busy:
             layout.progress(factor=session.fraction, type="BAR", text=session.status())
             if session.phase == render_ui.RENDERING:

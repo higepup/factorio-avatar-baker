@@ -49,11 +49,12 @@ from . import toon
 
 CYCLES = "CYCLES"
 EEVEE = "EEVEE"
-#: Engine used when none is named. Choosing EEVEE as the default is a design decision (#38).
+#: Engine used when none is named, and the panel's default: Cycles (design/features/render.md,
+#: decided from #32's benchmark).
 DEFAULT_ENGINE = CYCLES
 
 #: Quality presets. Fast renders at the samples the prototype found indistinguishable from
-#: more (decision 0037); Best spends more samples on less noise (denoiser leftovers, the
+#: more (decision 0038); Best spends more samples on less noise (denoiser leftovers, the
 #: grainy Cycles catcher shadow).
 FAST = "FAST"
 BEST = "BEST"
@@ -96,6 +97,9 @@ class Engine:
     """
 
     id = ""
+    #: Name in the panel's engine dropdown, and its tooltip.
+    label = ""
+    description = ""
     #: Blender's ``RenderSettings.engine`` ids to try, newest first.
     blender_ids = ()
     #: Quality → :class:`Preset`.
@@ -144,6 +148,9 @@ class Cycles(Engine):
     """Cycles: the shadow catcher gives the shadow as alpha on a transparent film."""
 
     id = CYCLES
+    label = "Cycles"
+    description = "Path tracing; the default. Runs on the CPU, or the GPU set in Blender's " \
+        "preferences"
     blender_ids = ("CYCLES",)
     PRESETS = {FAST: Preset(colour_samples=16, shadow_samples=4),
                BEST: Preset(colour_samples=64, shadow_samples=16)}
@@ -216,6 +223,9 @@ class Eevee(Engine):
     1 − linear brightness, times the film alpha (pixels off the plane stay empty)."""
 
     id = EEVEE
+    label = "EEVEE"
+    description = "Real-time engine on the GPU. Colour frames come out brighter and shadows " \
+        "darker than with Cycles"
     PRESETS = {FAST: Preset(colour_samples=16, shadow_samples=4),
                BEST: Preset(colour_samples=64, shadow_samples=16)}
     #: The plain white diffuse ground of the shadow pass (an own material of the scene).
@@ -292,6 +302,13 @@ class Eevee(Engine):
 
 
 ENGINES = {CYCLES: Cycles(), EEVEE: Eevee()}
+
+
+def engine_choices() -> list[tuple[str, str, str, int]]:
+    """``(id, label, description, number)`` per engine: the panel's dropdown items. The
+    number is the engine's place in :data:`ENGINES`, so a saved pick keeps its meaning."""
+    return [(e, eng.label, eng.description, number)
+            for number, (e, eng) in enumerate(ENGINES.items())]
 
 
 def engine(engine_id: str = DEFAULT_ENGINE) -> Engine:

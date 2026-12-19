@@ -512,7 +512,8 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         settings = getattr(scene, SCENE_OUTPUT)
         try:
             job = workers.start_render(frame_dir, units, settings.workers, source, blend=blend,
-                                       scene=scene.name, command=command, copy=True,
+                                       scene=scene.name, engine_id=settings.engine,
+                                       command=command, copy=True,
                                        quality=settings.quality,
                                        resolution=resolution_of(settings))
         except workers.RenderBusy as error:

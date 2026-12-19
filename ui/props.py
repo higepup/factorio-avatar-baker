@@ -4,13 +4,14 @@
 - ``Scene.factorio_avatar_baker_preview``: what Preview Pose shows (tier, animation,
   facing, frame). Read by attribute; ``scene["..."]`` doesn't see it on 5.0+.
 - ``Scene.factorio_avatar_baker_output``: the mod (character name, mod name, skin id,
-  title), its output folder, the number of render workers, the quality preset and the
-  resolution.
+  title), its output folder, the render engine, the number of render workers, the quality
+  preset and the resolution.
 """
 
 import bpy
 
 from ..contract.animations import TIERS
+from ..render.passes import DEFAULT_ENGINE, engine_choices
 from .preview import DEFAULT_FACING, FACINGS, all_preview_animations, preview_animations
 
 SCENE_PREVIEW = "factorio_avatar_baker_preview"
@@ -19,7 +20,7 @@ SCENE_OUTPUT = "factorio_avatar_baker_output"
 #: Output folder default: next to the working copy.
 DEFAULT_OUTPUT_DIR = "//factorio_mods"
 
-#: Quality presets (``render.passes.QUALITIES``); Fast is the default (decision 0037).
+#: Quality presets (``render.passes.QUALITIES``); Fast is the default (decision 0038).
 QUALITY_ITEMS = [
     ("FAST", "Fast", "Few samples: the look the prototype found as good as more, quickest "
      "render (default)"),
@@ -115,6 +116,12 @@ class FACTORIO_AVATAR_BAKER_PG_output(bpy.types.PropertyGroup):
         "mod)",
         subtype="DIR_PATH",
         default=DEFAULT_OUTPUT_DIR,
+    )
+    engine: bpy.props.EnumProperty(
+        name="Engine",
+        description="Render engine of the sprites. Switching it renders every frame again",
+        items=engine_choices(),
+        default=DEFAULT_ENGINE,
     )
     workers: bpy.props.IntProperty(
         name="Workers",

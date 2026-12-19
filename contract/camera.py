@@ -29,7 +29,7 @@ PIXELS_PER_METRE = PIXELS_PER_TILE / METRES_PER_TILE
 #: sprites have twice the pixels in each direction and the Lua ``scale`` halves, so they
 #: cover the same tiles in game. Crop boxes, shifts and :func:`project` stay in 1× pixels.
 #: The resolution reaches the Lua (``scale``, ``width``, ``height``, sheet files), so
-#: switching it changes the mod version (decision 0037).
+#: switching it changes the mod version (decision 0038).
 RESOLUTIONS = (1, 2)
 DEFAULT_RESOLUTION = 1
 

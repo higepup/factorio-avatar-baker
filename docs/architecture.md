@@ -99,8 +99,8 @@ render/
   look.py              outfits per tier: save/apply (done, outfits.md)
   toon.py              material look: original or clean toon, optional outline; exact
                        restore (done, toon.md, decision 0026)
-  passes.py            pose one frame, colour + shadow pass, engine objects (Cycles; EEVEE
-                       later) (done, passes.md)
+  passes.py            pose one frame, colour + shadow pass, engine objects (Cycles default,
+                       EEVEE option) (done, passes.md, decisions 0036, 0037)
   workers.py           background Blender processes: units and subsets, lock, stamps,
                        resume, progress file (done, workers.md, decision 0023)
   fingerprint.py       stamp source token: content hash per tier and animation (done,

@@ -43,7 +43,7 @@ standing avatar of `AVATAR_HEIGHT` and its shadow fit every box.
   a box in pixels of a render at `r`, `layer_layout(..., r)` its sheet layout,
   `sprite_scale(r)` = 0.5 / r the Lua `scale` and `pixels_per_metre(r)` the camera's. So a
   2× sprite covers the same tiles with twice the pixels; it changes the Lua, so the mod
-  version ([decision 0037](decisions/0037-quality-presets-and-resolution.md)).
+  version ([decision 0038](decisions/0038-quality-presets-and-resolution.md)).
 - Orthographic camera from the south at 45° elevation; image stretched vertically by
   `1/sin(elevation)` so ground tiles are square and heights are 64 px/m. `camera.project()`
   is the reference projection. *Unverified* against vanilla; doesn't affect the Lua.

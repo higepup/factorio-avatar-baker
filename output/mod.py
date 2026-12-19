@@ -3,7 +3,7 @@
 
 A skins-factored skin mod with one skin (docs/factorio.md). The Lua depends only on
 ``contract/`` plus the mod name, skin id and render resolution
-(docs/decisions/0003-fixed-lua-contract.md, 0020-generated-lua-text.md and 0037): titles,
+(docs/decisions/0003-fixed-lua-contract.md, 0020-generated-lua-text.md and 0038): titles,
 author, description, version and the sheet PNGs never change a byte of it, so re-rendering
 keeps the multiplayer checksum.
 

@@ -69,11 +69,14 @@ Any error before the children start releases the lock.
 ## Stamps (stale frames)
 
 `unit_key(unit, engine, source, quality="FAST", resolution=1)` hashes `STAMP_VERSION`, the
-engine, the source token, the unit and its animation's contract values (frames, directions,
-loop, prop, crop boxes), plus the quality preset and resolution when they are not Fast / 1×
-(the settings every render used before presets, so those frames keep their stamps;
-[decision 0037](decisions/0037-quality-presets-and-resolution.md)). `start_render(...,
-quality=, resolution=)` passes them to `apply_stamps` and the children (`job.json`). At
+engine (`start_render`'s `engine_id`, a key of `passes.ENGINES`, checked before the lock;
+the panel's Engine setting, [passes.md](passes.md#engines)), the source token, the unit and
+its animation's contract values (frames, directions, loop, prop, crop boxes), plus the
+quality preset and resolution when they are not Fast / 1× (the settings every render used
+before presets, so those frames keep their stamps;
+[decision 0038](decisions/0038-quality-presets-and-resolution.md)). `start_render(...,
+quality=, resolution=)` checks the quality before the lock and passes both to
+`apply_stamps` and the children (`job.json`). At
 start, a unit whose stamp entry differs (or is missing) has all its frame files deleted;
 then the new key is recorded. Units outside the render keep their entries.
 

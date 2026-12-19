@@ -17,7 +17,7 @@
 | Outfits | one row per contract tier, a tick when saved | `save_outfit`, `load_outfit` (ui); Load is greyed when neither the tier nor No armor is saved |
 | Animations | "Built-in gun hold" Pistol / Rifle buttons (`gun_hold` on `Scene.factorio_avatar_baker_actions`, default Pistol; [motion.md](motion.md#gun-hold)), then one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
 | Preview | tier, animation, facing, frame; Crop Boxes toggle, the fit hint, the last fit check (red box, one line per animation) | `preview_pose`, `check_fit` (ui) |
-| Render | character, mod name, skin id, title, output folder, workers, Quality (Fast / Best) and Resolution (1× / 2×) as expanded rows, a red box when the resolution differs from the written mod's ("…the mod version goes up…") or a note that 2× takes about 3× as long; "N crop-box warning(s): see Preview" after a check that found some; the resulting mod and skin id; Render Everything, Render per tier, Write Mod and Export Zip, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod`, `export_zip` (ui) |
+| Render | character, mod name, skin id, title, output folder, engine (Cycles / EEVEE; greyed while a render runs), workers, Quality (Fast / Best) and Resolution (1× / 2×) as expanded rows, a red box when the resolution differs from the written mod's ("…the mod version goes up…") or a note that 2× takes about 3× as long; "N crop-box warning(s): see Preview" after a check that found some; the resulting mod and skin id; Render Everything, Render per tier, Write Mod and Export Zip, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod`, `export_zip` (ui) |
 
 All ids are under `factorio_avatar_baker.`. The panel draws the rig and motion operators;
 it never re-implements them.
@@ -91,8 +91,10 @@ changed):
    only missing ones render (resume); a changed mesh, material, texture file, rig or render
    setting discards the selected units' frames, a changed outfit or action only its tier's
    or animation's ([fingerprint.md](fingerprint.md));
-4. `start_render(frames_dir(copy, resolution), select_units(tiers), workers, ..., copy=True,
-   quality=, resolution=)` with the panel's quality and resolution: the workers
+4. `start_render(frames_dir(copy, resolution), select_units(tiers), workers, ...,
+   engine_id=engine, copy=True, quality=, resolution=)` with the panel's engine, quality
+   and resolution (a switched engine or quality discards the units' frames: the stamp
+   keys on them, [passes.md](passes.md#engines)): the workers
    open a stripped render copy, never the setup file, which stripping never changes
    ([render-copy.md](render-copy.md)). On `RenderBusy` it
    attaches to a render an earlier Blender session left running and follows it (no fit
@@ -144,7 +146,7 @@ written `animations.lua` (`written_resolution`, cached by mtime and size, as the
 redraws often) gives the resolution the mod was written at; when it differs from the picked
 one, the panel shows lines saying the Lua changes and the version goes up. No mod written
 yet (or a hand-edited file): no warning, as the first version is no bump. The done message
-of the session says it again when it happens ([decision 0037](decisions/0037-quality-presets-and-resolution.md)).
+of the session says it again when it happens ([decision 0038](decisions/0038-quality-presets-and-resolution.md)).
 
 **Folders**: frames in `<folder of the copy>/<copy stem>_frames/` (`frames_dir`), at 2× in
 `<copy stem>_frames_2x/`, so 1× and 2× frames never mix and switching back finds the old
@@ -202,12 +204,14 @@ it; `props.animation_of` falls back to the tier's first), `facing` (8 compass po
 default south = towards the camera), `frame` (0-based).
 
 `Scene.factorio_avatar_baker_output`: `character_name`, `mod_name`, `skin_id`, `title` (blank
-= derived), `output_dir` (`DIR_PATH`, default `//factorio_mods`), `workers` (default 2),
-`quality` (`FAST` default, `BEST`; [passes.md](passes.md#quality-presets)), `resolution`
-(`"1"` default, `"2"`; `props.resolution_of` gives the int). Quality and resolution are in the
-stamp key, not the source token: changing quality re-renders the units of the next Render.
+= derived), `output_dir` (`DIR_PATH`, default `//factorio_mods`), `engine` (enum from
+`passes.engine_choices()`, default Cycles), `workers` (default 2 for either engine: #32
+measured the same scaling for both, [prototype-lessons.md](prototype-lessons.md#on-a-gpu-desktop-the-owners-test-avatar)),
+`quality` (`FAST` default, `BEST`; [passes.md](passes.md#quality-presets), applies to
+either engine), `resolution` (`"1"` default, `"2"`; `props.resolution_of` gives the int).
 Editing them marks the file changed, so the next Render saves it, but they aren't in the
-source token: the frames are kept. Write Mod rewrites the mod without starting a render.
+source token: the frames are kept. The engine is the exception through the stamp key, not
+the token: switching it renders the units again. Write Mod rewrites the mod without starting a render.
 
 ## Timeline (`ui/preview.py`)
 

@@ -423,7 +423,9 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
     The children are ``child_command(binary, package, blend, [job.json, index])``
     (``binary`` defaults to ``bpy.app.binary_path``); ``command(index, job_path)`` replaces
     that, for tests. ``scene`` is the scene name the children render (default: the file's
-    active scene). ``quality`` (``render.passes.QUALITIES``) and ``resolution``
+    active scene). ``engine_id`` is a key of ``passes.ENGINES`` (``KeyError`` otherwise); it
+    is part of every unit's stamp key, so switching engine renders the units again.
+    ``quality`` (``render.passes.QUALITIES``) and ``resolution``
     (``contract.camera.RESOLUTIONS``) go to the children and into the stamp key; frames
     of another quality or resolution are discarded like any stale frame.
 
@@ -435,6 +437,10 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
     """
     if copy and blend is None and command is None:
         raise ValueError("a render copy is made from a saved setup file: pass blend")
+    from . import passes
+
+    passes.engine(engine_id)  # an unknown engine or quality fails here, not in every child
+    passes.check_quality(quality)
     frame_dir = Path(frame_dir).resolve()
     if any_render_running():
         raise RenderBusy("a render is already running; one render at a time")

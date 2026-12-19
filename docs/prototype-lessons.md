@@ -139,4 +139,4 @@ rig with 122,904 faces, `bpy` 4.5. Seconds per render (mean of 6 after a warm-up
 - Applied to the owner's 1.8 h for Fast 1× (Cycles CPU, 3 workers), Best would take about
   3.3 h and 2× about 5 h. On a real avatar the fixed per-render cost is larger, so Best may
   cost relatively less there; measuring it is needs-local. These numbers set the defaults
-  to Fast and 1× ([decision 0037](decisions/0037-quality-presets-and-resolution.md)).
+  to Fast and 1× ([decision 0038](decisions/0038-quality-presets-and-resolution.md)).

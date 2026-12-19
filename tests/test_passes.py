@@ -130,3 +130,13 @@ def test_quality_presets():
         assert best.shadow_samples > fast.shadow_samples
         with pytest.raises(KeyError):
             eng.preset("ULTRA")
+
+
+def test_engine_choices_keep_their_numbers():
+    """The panel's dropdown: Cycles (the default) first; numbers are places in ENGINES, so a
+    pick saved in a .blend keeps meaning the same engine."""
+    choices = passes.engine_choices()
+    assert [(c[0], c[1], c[3]) for c in choices] == [("CYCLES", "Cycles", 0),
+                                                     ("EEVEE", "EEVEE", 1)]
+    assert choices[0][0] == passes.DEFAULT_ENGINE
+    assert all(c[2] for c in choices)

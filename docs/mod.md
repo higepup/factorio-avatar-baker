@@ -14,7 +14,7 @@ validated on creation (`ModError`):
 - `skin_id`: 1–64 of `a-z 0-9 - _`, not starting with `-`/`_`; not `engineer` (skins-factored's own).
 - `version`: `major.minor.patch`. `title`, `character_name`: not blank.
 - `resolution`: 1 or 2 (`contract.camera.RESOLUTIONS`); the render resolution of the frames
-  ([decision 0037](decisions/0037-quality-presets-and-resolution.md)).
+  ([decision 0038](decisions/0038-quality-presets-and-resolution.md)).
 
 The panel derives them from one character name ([ui.md](ui.md#render)); `version` is only the
 start value of a new folder ([below](#version)).
