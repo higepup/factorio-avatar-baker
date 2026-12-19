@@ -4,11 +4,15 @@ renderer that writes small files instead of Blender renders.
 
 Usage: python workers_fake_child.py <job.json> <index>. ``FAB_FAKE_DELAY`` (seconds per
 frame) slows it down; ``FAB_FAKE_FAIL_AT`` (frames) raises after that many renders.
+``FAB_FAKE_HANG_AT`` (frames): after that many renders, the next frame writes its first
+layer only, then the child writes ``workers/worker-<index>.hang`` and hangs until killed
+(at most two minutes), so a test kills it at a known point instead of racing a timer.
 
 With ``copy`` as the index it is the copy maker: it writes a small render copy holding
-``FAB_FAKE_SETUP`` (default "setup"), after ``FAB_FAKE_COPY_DELAY`` seconds, or fails when
-``FAB_FAKE_COPY_FAIL`` is set. A worker of a job with a render copy writes the copy's content
-into each frame file, so a test sees which file the frames came from.
+``FAB_FAKE_SETUP`` (default "setup"), after ``FAB_FAKE_COPY_DELAY`` seconds and once the
+file ``FAB_FAKE_COPY_GATE`` exists (if set), or fails when ``FAB_FAKE_COPY_FAIL`` is set.
+A worker of a job with a render copy writes the copy's content into each frame file, so a
+test sees which file the frames came from.
 """
 
 import importlib.util
@@ -32,8 +36,13 @@ def main():
 
     job_path, index = sys.argv[1], sys.argv[2]
     if index == workers.COPY_INDEX:
-        def make(scene_name, path):
+        def make(scene_name, path, beat):
             time.sleep(float(os.environ.get("FAB_FAKE_COPY_DELAY", "0")))
+            gate = os.environ.get("FAB_FAKE_COPY_GATE")
+            end = time.monotonic() + 120
+            while gate and not Path(gate).exists() and time.monotonic() < end:
+                beat()
+                time.sleep(0.01)
             if os.environ.get("FAB_FAKE_COPY_FAIL"):
                 raise RuntimeError("fake copy failure")
             path.write_bytes(b"copy of " + os.environ.get("FAB_FAKE_SETUP", "setup").encode())
@@ -44,6 +53,7 @@ def main():
     index = int(index)
     delay = float(os.environ.get("FAB_FAKE_DELAY", "0"))
     fail_at = int(os.environ.get("FAB_FAKE_FAIL_AT", "0"))
+    hang_at = int(os.environ.get("FAB_FAKE_HANG_AT", "0"))
     frame_dir = Path(workers._read_json(Path(job_path))["frame_dir"])
     count = [0]
     content = [b"frame"]
@@ -52,13 +62,21 @@ def main():
         if fail_at and count[0] >= fail_at:
             raise RuntimeError("fake failure")
         time.sleep(delay)
-        for layer in layers:
+        for number, layer in enumerate(layers):
+            if hang_at and count[0] >= hang_at and number == 1:
+                hang()
             path = frame_dir / frame_path(unit.tier, unit.animation, unit.direction, frame, layer)
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_name(path.name + ".tmp")
             tmp.write_bytes(content[0])
             os.replace(tmp, path)
         count[0] += 1
+
+    def hang():
+        marker = frame_dir / workers.WORKER_DIR / f"worker-{index}.hang"
+        marker.write_text("hanging", encoding="utf-8")
+        time.sleep(120)
+        raise RuntimeError("fake hang was never killed")
 
     def open_copy(path):
         content[0] = Path(path).read_bytes()

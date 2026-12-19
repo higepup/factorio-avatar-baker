@@ -45,3 +45,4 @@ Consequences: what this makes easy / hard
 | [0030](0030-stripped-render-copy.md) | Workers render from a stripped render copy made by a child Blender, reused by key |
 | [0031](0031-gun-hold-builtin-actions.md) | Gun hold: one built-in action per hold (`+rifle` keys), the choice next to the action picks |
 | [0032](0032-crop-fit-check.md) | Crop-box fit: evaluated vertices turned in numpy, a warning before render, a live overlay |
+| [0033](0033-copy-maker-heartbeat.md) | Copy maker heartbeat: a background thread plus beats between steps |
