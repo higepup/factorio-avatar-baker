@@ -77,8 +77,8 @@ UAL1 `Idle_Loop`, `Pistol_Idle_Loop`, `Pistol_Aim_Neutral`, `Jog_Fwd_Loop`, `Jum
 
 Status: the code is in (`motion/bundle.py`, `bundled.py`, Use Bundled Clips,
 [motion.md](motion.md#bundled-clips-bundlepy-bundledpy)); the .blend itself is built from the
-free Standard download with `scripts/build_bundled_clips.py` ([dev.md](dev.md#bundled-clips))
-and isn't committed yet. Rifle: the built-in rifle hold applies to built-in gun animations
+free Standard download with `scripts/build_bundled_clips.py` ([dev.md](dev.md#bundled-clips)),
+from `Unity/UAL1_Standard.fbx` (not the `_RM` root-motion file). Rifle: the built-in rifle hold applies to built-in gun animations
 only; a bundled gun clip keeps its pistol arms.
 
 No other CC0 source found with a pickaxe or gun-run clip on a humanoid rig: CMU mocap (free incl.
@@ -87,5 +87,7 @@ redistribution) is raw BVH and noisy; commercial mining sets on Fab aren't CC0.
 ## Size
 
 - Whole-kit zips: UAL1 Standard 13 MB, UAL2 Standard 9.7 MB (itch.io); most of that is clips we don't need.
-- The viewer stores all 126 UAL1 clips in 3.9 MB of Godot binary data (~30 KB per clip). The 7 chosen clips
-  as actions in one .blend should stay well under 1 MB. *Unverified* until extracted.
+- The viewer stores all 126 UAL1 clips in 3.9 MB of Godot binary data (~30 KB per clip).
+- Measured: `motion/bundled/ual_clips.blend` (rig + the 7 chosen clips, compressed) is about 2.3 MB.
+  The clips are baked with a key on every frame for every bone (~210k keys). Accepted: the extension
+  zip is about 2.5 MB. Thinning the keys in the build script could shrink it if size ever matters.
