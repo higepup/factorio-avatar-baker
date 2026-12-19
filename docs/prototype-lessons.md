@@ -78,5 +78,44 @@ What this does and does not show:
   has no textures, hair or alpha-blended materials. Real avatar numbers are needs-local.
 - The EEVEE shadow pass (4 samples) costs about a third of its colour pass. Posing costs
   under 0.01 s on the test rig.
-- *Needs-local:* the same script on the owner's Windows GPU, with a real working copy and
-  1–3 workers (`blender -b <copy.blend> --python scripts/bench_engines.py -- --units none:running:0-7`).
+
+### On a GPU desktop (the owner's test avatar)
+
+Same script on a Windows desktop: Ryzen 9 7950X3D (16 cores), **NVIDIA GeForce RTX 4070**
+(12 GB), Blender 5.1.2. The subject is the owner's test avatar (~51,000 faces, textures,
+alpha-blended hair and tail, toon look). Cycles ran on the **CPU**, because the
+preferences had no Cycles compute device, as a real render would use them. EEVEE used the
+GPU. Other programs kept the GPU at ~95 % load during the whole run, including a running
+game renderer. So the EEVEE numbers are pessimistic.
+
+Seconds per render (running, direction 1, mean of 6 frames after one warm-up):
+
+| Engine | colour | shadow | pose |
+|---|---|---|---|
+| Cycles (CPU) | 1.09 | 0.72 | 0.20 |
+| EEVEE (GPU) | 1.18 | 0.85 | 0.25 |
+| Cycles (OptiX, extra run) | 1.59 | 1.03 | 0.22 |
+
+Worker render of `none:running:0-7` (176 frames, colour + shadow), wall time including the
+children's start. Extrapolated to a full render (6152 frames):
+
+| Engine | 1 worker | 2 workers | 3 workers |
+|---|---|---|---|
+| Cycles (CPU) | 398 s, 2.26 s/frame (≈ 3.9 h full) | 232 s (≈ 2.3 h) | 190 s (≈ 1.8 h) |
+| EEVEE (GPU) | 417 s, 2.37 s/frame (≈ 4.1 h full) | 222 s (≈ 2.2 h) | 190 s (≈ 1.8 h) |
+
+- On this desktop the two engines are about as fast as each other. Both scale to 3
+  workers (about 2.1× faster than 1 worker). The per-render cost looks like it is mostly
+  fixed (scene sync, border render, PNG) rather than samples.
+- GPU memory with EEVEE workers is about 0.5 GB above the Cycles run at the median. The
+  peak is about 2 GB above that, at 11.3 of 12.3 GB in use with 3 workers, but other
+  programs held ~9 GB. Measured with `nvidia-smi` once a second; Windows does not show
+  memory per process.
+- Look, judged on the same frames: EEVEE shows the textures and the alpha-blended hair and
+  tail correctly, and the silhouette matches Cycles. The EEVEE colour frames are brighter
+  (mean RGB ~115 vs ~86 in Cycles), and the tail looks lighter and more see-through.
+- Shadow: the shape matches (IoU ≈ 0.76 at alpha > 40; Cycles' 4-sample catcher is noisy).
+  But the strength differs. The EEVEE umbra has alpha 254, and the Cycles umbra 163,
+  because Cycles' world light fills the shadow and the EEVEE pass leaves the world out
+  ([decision 0036](decisions/0036-eevee-shadow-white-ground.md)). So switching engines
+  makes the in-game shadow darker.

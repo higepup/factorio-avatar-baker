@@ -83,8 +83,10 @@ The camera stays framed on `full_box()`; `set_border` + `use_crop_to_border = Tr
 exactly the crop-box size on 4.5, 5.0 and 5.1 (box edges are whole pixels of the full
 frame), and the crop lines up with the full frame. `render_layer` still checks the size.
 
-*Unverified:* speed and look on real avatars, the flipped shadow and heading in Factorio,
-GPU devices (`needs-local`).
+Speed and look of both engines on a real avatar and a desktop GPU:
+[prototype-lessons.md](prototype-lessons.md#on-a-gpu-desktop-the-owners-test-avatar). On it
+the EEVEE umbra is fully opaque where the Cycles one is ~64 % (world fill light).
+*Unverified:* the flipped shadow and heading in Factorio, EEVEE on a Linux GPU.
 
 Checks: `tests/blender/passes_check.py` (Cycles, renders frames), `eevee_check.py` (EEVEE,
 prints SKIPPED without libEGL on Linux; also compares with a Cycles shadow),
