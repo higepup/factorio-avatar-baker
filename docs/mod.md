@@ -37,6 +37,8 @@ unless `skins_factored.schema_version == 2`.
 Locale (`[section] key`): `[entity-name]` and `[entity-description]` for `character-<id>` and
 `character-<id>-corpse`; `[string-mod-setting]` and `[string-mod-setting-description]` for
 `skins-factored-selected-skin-<id>`. Values are one line; line breaks become `\n`.
+The corpse's name and description are both `<character name>'s remains` (e.g. `Nova's remains`).
+Locale is not Lua, so changing its wording never bumps the [version](#version).
 
 ## Vanilla smoke
 
