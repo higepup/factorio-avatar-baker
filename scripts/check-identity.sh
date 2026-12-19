@@ -32,7 +32,9 @@ if [ -n "$bad" ]; then
 fi
 
 # Local agent files must never be tracked (they are kept out via .git/info/exclude, not .gitignore).
+exclude=$(git rev-parse --git-path info/exclude)
 tracked=""
+[ -s "$exclude" ] && tracked=$(git ls-files -ci --exclude-from="$exclude")
 if [ -n "$tracked" ]; then
   found=1
   echo; echo "== Local agent files are tracked (git rm --cached them; they belong in .git/info/exclude):"

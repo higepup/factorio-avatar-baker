@@ -84,7 +84,7 @@ Cloud sessions can't reach itch.io, so this is a local step.
   `factorio_avatar_baker-<version>.zip`; `--output-dir <dir>` to put it elsewhere).
   `blender --command extension validate` checks the manifest only.
 - What goes into the zip is set by `[build] paths_exclude_pattern` in the manifest:
-  docs, design, tests, scripts and tool config stay out. Add new non-extension
+  docs, design, tests, scripts, top-level `*.md` files and tool config stay out. Add new non-extension
   top-level folders there.
 - Install for manual testing: Preferences → Get Extensions → Install from Disk, or link
   the repo folder into the user extensions repository for live editing.

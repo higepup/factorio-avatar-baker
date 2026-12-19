@@ -31,6 +31,5 @@ paths_exclude_pattern = [
   "/scripts/",
   "/tests/",
   "/pyproject.toml",
-  "/AGENTS.md",
   "/*.md",
 ]

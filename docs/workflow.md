@@ -67,3 +67,5 @@ start (a session-start hook in the local agent config; it only acts on Linux),
 sets the neutral commit identity and installs the toolchain. Cloud has no access to
 Blender with a screen, Factorio, or private avatar files, so verify with automated tests there; live checks happen locally, tracked
 by `needs-local`.
+Cloud sessions must not commit local agent files (instructions, agent config): the identity
+check only catches them where `.git/info/exclude` lists them, which is the owner's machine.
