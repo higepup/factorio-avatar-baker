@@ -76,3 +76,42 @@ def test_engines():
     assert (cycles.COLOUR_SAMPLES, cycles.SHADOW_SAMPLES, cycles.SHADOW_BOUNCES) == (16, 4, 0)
     with pytest.raises(KeyError):
         passes.engine("BLENDER_WORKBENCH")
+
+
+@pytest.mark.parametrize(("version", "blender_id"), [
+    ((4, 5, 3), "BLENDER_EEVEE_NEXT"), ((4, 2, 0), "BLENDER_EEVEE_NEXT"),
+    ((5, 0, 0), "BLENDER_EEVEE"), ((5, 1, 2), "BLENDER_EEVEE"), ((6, 0, 0), "BLENDER_EEVEE"),
+])
+def test_eevee_blender_id(version, blender_id):
+    assert passes.eevee_blender_id(version) == blender_id
+
+
+def test_srgb_to_linear():
+    lin = passes.srgb_to_linear(np.array([0.0, 0.04045, 0.5, 1.0]))
+    assert lin == pytest.approx([0.0, 0.04045 / 12.92, 0.21404, 1.0], abs=1e-5)
+
+
+def test_ground_sun_strength_makes_white_ground():
+    up = math.sin(math.radians(30))
+    assert passes.ground_sun_strength(up) * up / math.pi == pytest.approx(1.0)
+    with pytest.raises(passes.PassError):
+        passes.ground_sun_strength(0.0)
+
+
+def test_eevee_shadow_alpha_is_one_minus_linear_brightness_times_film_alpha():
+    eevee = passes.engine(passes.EEVEE)
+    rgba = np.zeros((1, 5, 4), dtype=np.uint8)
+    rgba[0, :, :3] = np.array([255, 0, 188, 188, 255])[:, None]  # 188 ≈ linear 0.5
+    rgba[0, :, 3] = (255, 255, 255, 0, 0)  # last two: off the ground plane
+    alpha = eevee.shadow_alpha(rgba)[0]
+    assert alpha.dtype == np.uint8
+    assert alpha[0] == 0 and alpha[1] == 255
+    assert abs(int(alpha[2]) - 128) <= 2  # linear, like the Cycles catcher alpha
+    assert alpha[3] == 0 and alpha[4] == 0
+
+
+def test_eevee_is_registered_but_not_the_default():
+    assert passes.DEFAULT_ENGINE == passes.CYCLES
+    eevee = passes.engine(passes.EEVEE)
+    assert isinstance(eevee, passes.Eevee) and eevee.id == passes.EEVEE
+    assert (eevee.COLOUR_SAMPLES, eevee.SHADOW_SAMPLES) == (16, 4)

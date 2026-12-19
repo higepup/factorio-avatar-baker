@@ -15,7 +15,7 @@ the rest imports `bpy` inside functions.
 | `setup(scene, engine_id)` | Engine, material look (`toon.sync`, [toon.md](toon.md)), transparent film, 8-bit RGBA PNG, no file extension added, `Standard` view (no look, exposure 0, gamma 1, no curves), no dither, camera framed on `full_box()`. Idempotent; stays set |
 | `posed(scene, tier, animation, direction, frame)` | Context manager: look, prop, action, time, heading (below); the armature's transform is put back on exit |
 | `render_layer(scene, layer, box, path, engine_id)` | Border = `box`, cropped to the border; renders to `<path>.tmp`, checks the size is exactly the box, then renames |
-| `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine` | Pure helpers, tested without Blender |
+| `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine`, `eevee_blender_id`, `srgb_to_linear`, `ground_sun_strength` | Pure helpers, tested without Blender |
 
 Needs `render.scene.build(scene)` and the scene's armature with a bone map (`PassError`
 otherwise).
@@ -46,12 +46,27 @@ Shadow frames are not cleaned here (`output/sheets.clean_shadow` does that when 
 [sheets.md](sheets.md#shadow-frames)). Each pass restores the values it changed (samples,
 denoise, bounces, catcher visibility, camera visibility).
 
+## Passes (EEVEE)
+
+`engine_id="EEVEE"`. Engine id from `eevee_blender_id(bpy.app.version)`:
+`BLENDER_EEVEE_NEXT` on 4.x, `BLENDER_EEVEE` on 5.x.
+
+| Layer | Settings | Output |
+|---|---|---|
+| `main` | 16 samples (`taa_render_samples`); catcher `hide_render` | RGBA as written |
+| `shadow` | 4 samples, no raytracing; `scene.world = None` (sun only); catcher shown with the own material "Factorio Shadow Ground" (white Diffuse BSDF, no specular) in place of its own; sun strength `ground_sun_strength(sin elevation)` = π / sin(e), so open ground is linear 1.0; avatar objects `visible_camera = False` | alpha = (1 − linear brightness) × film alpha, written black like Cycles |
+
+The brightness is sRGB-decoded first (the `Standard` view encodes it), so alpha is linear like
+the Cycles catcher's: a ground at half light gives alpha 128 in both. Pixels off the plane
+(film alpha 0) give alpha 0. World light is left out, so a scene world that lights the
+avatar does not soften the EEVEE shadow; in Cycles it does. On the test rig the two shadows
+overlap with IoU 0.88 (`tests/blender/eevee_check.py`). Everything changed is put back.
+
 ## Engines
 
-`Engine` subclasses in `ENGINES` give `setup`, a `colour` and a `shadow` context manager,
-and `shadow_alpha(rgba)`. Only `Cycles` exists. An EEVEE engine would try
-`BLENDER_EEVEE` then `BLENDER_EEVEE_NEXT`, show the catcher as white ground in its shadow
-pass and return `255 − brightness` as alpha ([blender-platform.md](blender-platform.md#eevee-vs-cycles)).
+`Engine` subclasses in `ENGINES` (`CYCLES`, `EEVEE`) give `setup`, a `colour` and a `shadow`
+context manager, and `shadow_alpha(rgba)`. `DEFAULT_ENGINE` is Cycles; which engine is the
+default is #38 (design). Timings: [prototype-lessons.md](prototype-lessons.md#eevee-vs-cycles-this-repo).
 
 ## Size
 
@@ -62,4 +77,6 @@ frame), and the crop lines up with the full frame. `render_layer` still checks t
 *Unverified:* speed and look on real avatars, the flipped shadow and heading in Factorio,
 GPU devices (`needs-local`).
 
-Check: `tests/blender/passes_check.py` (headless, renders frames), `tests/test_passes.py` (no Blender).
+Checks: `tests/blender/passes_check.py` (Cycles) and `eevee_check.py` (EEVEE, prints
+SKIPPED without libEGL on Linux; also compares with a Cycles shadow), `tests/test_passes.py`
+(no Blender). Benchmark: `scripts/bench_engines.py` ([dev.md](dev.md#benchmark)).

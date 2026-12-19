@@ -13,9 +13,10 @@ one PNG per layer of the animation at ``contract.animations.frame_path``:
 The camera stays framed on ``scene.full_box()`` and the render border is the layer's crop
 box, cropped to the border, so every frame is exactly its crop-box size.
 
-Engine-specific settings live in an :class:`Engine` (``ENGINES``); only Cycles exists now.
-An EEVEE engine plugs in by giving its own settings per pass and its own
-:meth:`Engine.shadow_alpha` (EEVEE has no shadow catcher: alpha = 1 − ground brightness).
+Engine-specific settings live in an :class:`Engine` (``ENGINES``): Cycles (the default) and
+EEVEE. Cycles reads the shadow from its shadow catcher's alpha; EEVEE has no shadow catcher,
+so its shadow pass lights a plain white ground with the sun alone and reads alpha = 1 − the
+ground's linear brightness.
 
 Pure helpers (heading maths, sample time, shadow conversion) have no bpy; the rest imports
 ``bpy`` inside functions so plain pytest can import this module.
@@ -42,7 +43,8 @@ from . import scene as render_scene
 from . import toon
 
 CYCLES = "CYCLES"
-#: Engine used when none is named.
+EEVEE = "EEVEE"
+#: Engine used when none is named. Choosing EEVEE as the default is a design decision (#38).
 DEFAULT_ENGINE = CYCLES
 
 #: Colour-management view: plain sRGB, so sprite colours are the material colours.
@@ -147,7 +149,110 @@ class Cycles(Engine):
                     obj.visible_camera = True
 
 
-ENGINES = {CYCLES: Cycles()}
+def eevee_blender_id(version) -> str:
+    """Blender's ``RenderSettings.engine`` id for EEVEE in Blender ``version`` (a tuple like
+    ``bpy.app.version``): ``BLENDER_EEVEE_NEXT`` on 4.x, ``BLENDER_EEVEE`` from 5.0."""
+    return "BLENDER_EEVEE" if tuple(version[:2]) >= (5, 0) else "BLENDER_EEVEE_NEXT"
+
+
+def srgb_to_linear(value: np.ndarray) -> np.ndarray:
+    """sRGB-encoded values (0..1) → linear (0..1): the inverse of the ``Standard`` view."""
+    value = np.asarray(value, dtype=np.float64)
+    return np.where(value <= 0.04045, value / 12.92, ((value + 0.055) / 1.055) ** 2.4)
+
+
+def ground_sun_strength(sun_up: float) -> float:
+    """Sun strength (W/m²) at which a white diffuse ground lit by the sun alone renders at
+    linear 1.0: radiance = strength · sin(elevation) / π. ``sun_up`` = sin(elevation), the
+    Z component of the unit vector towards the sun."""
+    if sun_up <= 1e-6:
+        raise PassError("the sun is at or below the horizon; the ground gets no light")
+    return math.pi / sun_up
+
+
+class Eevee(Engine):
+    """EEVEE (4.5 ``BLENDER_EEVEE_NEXT``, 5.x ``BLENDER_EEVEE``).
+
+    No shadow catcher: the shadow pass shows the catcher plane with a white diffuse ground
+    material, no world light, and the sun at the strength that makes unshadowed ground
+    exactly white; the avatar is invisible to the camera but still casts. Shadow strength =
+    1 − linear brightness, times the film alpha (pixels off the plane stay empty)."""
+
+    id = EEVEE
+    COLOUR_SAMPLES = 16
+    SHADOW_SAMPLES = 4
+    #: The plain white diffuse ground of the shadow pass (an own material of the scene).
+    GROUND_MATERIAL = "Factorio Shadow Ground"
+
+    @property
+    def blender_ids(self):
+        import bpy
+
+        first = eevee_blender_id(bpy.app.version)
+        return (first, *[i for i in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE") if i != first])
+
+    @contextmanager
+    def colour(self, scene):
+        catcher = render_scene.own_objects(scene).get(render_scene.SHADOW_CATCHER)
+        with _keep(scene.eevee, taa_render_samples=self.COLOUR_SAMPLES):
+            if catcher is None:
+                yield
+            else:
+                with _keep(catcher, hide_render=True):
+                    yield
+
+    def ground_material(self):
+        """The white diffuse ground material, made once (no Principled specular)."""
+        import bpy
+
+        mat = bpy.data.materials.get(self.GROUND_MATERIAL)
+        if mat is None:
+            mat = bpy.data.materials.new(self.GROUND_MATERIAL)
+            mat.use_nodes = True
+            nodes = mat.node_tree.nodes
+            nodes.clear()
+            bsdf = nodes.new("ShaderNodeBsdfDiffuse")
+            bsdf.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+            bsdf.inputs["Roughness"].default_value = 0.0
+            out = nodes.new("ShaderNodeOutputMaterial")
+            mat.node_tree.links.new(bsdf.outputs[0], out.inputs["Surface"])
+            mat.diffuse_color = (1.0, 1.0, 1.0, 1.0)
+        return mat
+
+    @contextmanager
+    def shadow(self, scene):
+        own = render_scene.own_objects(scene)
+        catcher, sun = own.get(render_scene.SHADOW_CATCHER), own.get(render_scene.SUN)
+        if catcher is None or sun is None:
+            raise PassError("no shadow catcher or sun: run render.scene.build first")
+        sun_up = sun.matrix_world.col[2].to_3d().normalized().z  # a sun lamp shines along -Z
+        mesh = catcher.data
+        old_materials = list(mesh.materials)
+        casters = [obj for obj in _avatar_objects(scene) if obj.visible_camera]
+        with _keep(scene.eevee, taa_render_samples=self.SHADOW_SAMPLES, use_raytracing=False), \
+                _keep(scene, world=None), _keep(catcher, hide_render=False), \
+                _keep(sun.data, energy=ground_sun_strength(sun_up)):
+            mesh.materials.clear()
+            mesh.materials.append(self.ground_material())
+            for obj in casters:
+                obj.visible_camera = False
+            try:
+                yield
+            finally:
+                for obj in casters:
+                    obj.visible_camera = True
+                mesh.materials.clear()
+                for mat in old_materials:
+                    mesh.materials.append(mat)
+
+    def shadow_alpha(self, rgba: np.ndarray) -> np.ndarray:
+        """Alpha = (1 − linear ground brightness) × film alpha, as uint8."""
+        grey = rgba[:, :, :3].astype(np.float64).mean(axis=2) / 255.0
+        strength = (1.0 - srgb_to_linear(grey)) * (rgba[:, :, 3] / 255.0)
+        return np.clip(np.rint(strength * 255.0), 0, 255).astype(np.uint8)
+
+
+ENGINES = {CYCLES: Cycles(), EEVEE: Eevee()}
 
 
 def engine(engine_id: str = DEFAULT_ENGINE) -> Engine:

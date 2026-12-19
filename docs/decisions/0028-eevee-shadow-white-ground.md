@@ -1,0 +1,5 @@
+# 0028 EEVEE shadow pass: white diffuse ground, sun alone, alpha = 1 − linear brightness
+Status: accepted
+Context: #32 adds EEVEE as a second engine. EEVEE has no shadow catcher, but the shadow frames must follow the Cycles rule (black, alpha = shadow strength) so `output/sheets.py` treats both alike. EEVEE's id changed in 5.0 (`BLENDER_EEVEE_NEXT` → `BLENDER_EEVEE`).
+Decision: In the shadow pass the catcher plane gets an own white Diffuse BSDF material (the Principled one adds specular), the world is removed and the sun's strength is set to π / sin(elevation), which makes open ground exactly linear 1.0 (measured on 4.5 and 5.1). The avatar keeps casting with `visible_camera = False`, as in Cycles. Alpha = (1 − sRGB-decoded brightness) × film alpha. The engine id comes from the Blender version, with the other id as fallback. Cycles stays the default (#38 decides).
+Consequences: No calibration render, no compositor. The alpha is linear like the Cycles catcher's, so the engines' shadows match (IoU 0.88 on the test rig). World light does not soften EEVEE shadows. The pass swaps the catcher mesh's materials for the render and puts them back.

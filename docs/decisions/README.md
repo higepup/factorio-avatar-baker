@@ -40,3 +40,4 @@ Consequences: what this makes easy / hard
 | [0025](0025-bone-fix-operator.md) | Bone fixes: one `set_bone` operator with a search dropdown, a bone used elsewhere moves, Render greyed by poll |
 | [0026](0026-clean-toon-slot-swap.md) | Clean toon: own copies swapped into slots, originals held by ID properties, emission bands against the fixed sun, Solidify outline |
 | [0027](0027-content-source-token.md) | Stamp source token: a content hash of what the frames show, per tier and animation |
+| [0028](0028-eevee-shadow-white-ground.md) | EEVEE shadow: white diffuse ground lit by the sun alone, alpha = 1 − linear brightness |

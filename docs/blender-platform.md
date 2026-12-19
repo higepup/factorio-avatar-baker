@@ -73,17 +73,24 @@ See [decision 0002](decisions/0002-blender-4-5-minimum.md).
   with `channelbag.groups.new(name)` and `fcurve.group = group` ([motion.md](motion.md)).
 - **5.0: registered properties** (`bpy.props` on ID types) can't be read with `id["name"]`
   any more. Use attribute access. (The prototype hit this bug.)
-- **5.0: EEVEE id** `BLENDER_EEVEE_NEXT` → `BLENDER_EEVEE`; try both.
+- **5.0: EEVEE id** `BLENDER_EEVEE_NEXT` → `BLENDER_EEVEE`: `passes.eevee_blender_id(version)`
+  picks it, `Eevee.setup` tries the other if that fails. The enum lists only the version's own id.
 - **5.0:** `scene.node_tree` → `scene.compositing_node_group`; File Output node fields changed;
   some render passes renamed; mathutils gives float32 buffers to numpy.
 - Render border (`use_border`, `border_min_x`…) works on both; used for fixed crop boxes.
 
 ## EEVEE vs Cycles
 
-- Cycles CPU with ~10 parallel workers is what the prototype measured (see prototype-lessons.md).
-- EEVEE works in `blender -b` on Windows with a GPU driver; Linux headless uses EGL (test it).
-  Likely much faster per frame; workers share one GPU, so probably 1–3 workers. *Unmeasured*.
-- Cycles is the only engine in `render/passes.py` so far; EEVEE plugs in as another `Engine`
-  ([passes.md](passes.md)).
-- EEVEE has no shadow catcher. Plan: a separate shadow pass with the avatar invisible to the
-  camera but casting shadows onto a white ground plane; shadow alpha = 1 − brightness.
+- Both are `Engine`s in `render/passes.py` ([passes.md](passes.md)); Cycles is the default.
+  Making EEVEE the default is a design question (#38). Numbers: [prototype-lessons.md](prototype-lessons.md#eevee-vs-cycles-this-repo).
+- EEVEE needs a GPU context even in `blender -b`. Windows: the GPU driver. **Linux headless:
+  EGL**, tested with 4.5 and 5.1 (PyPI `bpy`) on Mesa llvmpipe (software GL, no GPU): it
+  needs `libEGL.so.1` (Ubuntu `libegl1 libegl-mesa0 libgl1-mesa-dri`); without it the render
+  fails. It logs harmless `EGL_BAD_MATCH` lines. Not tested on a Linux GPU.
+- `gpu.platform.renderer_get()` works only once a render has made the context.
+- EEVEE respects `Object.visible_camera` (avatar hidden, still casts), but has no shadow
+  catcher: the shadow pass uses a white diffuse ground instead ([passes.md](passes.md#passes-eevee)).
+- A white diffuse plane under a sun of strength S at elevation e renders at linear
+  S·sin(e)/π in both engines (measured), so S = π / sin(e) makes it exactly white.
+- `scene.eevee` props on 4.5 and 5.1: `taa_render_samples`, `use_raytracing`, `use_shadows`,
+  `shadow_ray_count`… `use_gtao` is gone in 5.x.
