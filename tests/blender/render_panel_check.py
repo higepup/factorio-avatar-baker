@@ -121,7 +121,9 @@ def main():
     mtime = os.stat(blend).st_mtime_ns
 
     # --- render the mech tier ---------------------------------------------------------------
+    render_ui.fit_lines = None
     assert bpy.ops.factorio_avatar_baker.render(tier="mech") == {"FINISHED"}
+    assert render_ui.fit_lines is not None, "Render runs the crop-box fit check"
     assert os.stat(blend).st_mtime_ns == mtime, "an unchanged file was saved again"
     session = render_ui.current
     assert session.busy and session.label == tier("mech").label

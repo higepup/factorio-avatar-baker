@@ -9,7 +9,8 @@ normalised naming schemes, the VRM add-on's map first and the topology fallback 
 [bone-mapping.md](bone-mapping.md)), the texture finder (`rig/textures.py`; [textures.md](textures.md)),
 outfits per tier in `render/look.py` ([outfits.md](outfits.md)), the render scene in
 `render/scene.py` ([render-scene.md](render-scene.md)), the colour and shadow passes in
-`render/passes.py` ([passes.md](passes.md)), the material look in `render/toon.py`
+`render/passes.py` ([passes.md](passes.md)), the crop-box fit check in `render/fit.py`
+([fit.md](fit.md)), the material look in `render/toon.py`
 ([toon.md](toon.md)), the background workers in
 `render/workers.py` ([workers.md](workers.md)), `motion/sample.py` (sample times) and the built-in
 poses with the action per animation (`motion/poses.py`, `actions.py`, `props.py`,
@@ -103,6 +104,8 @@ render/
                        resume, progress file (done, workers.md, decision 0023)
   fingerprint.py       stamp source token: content hash per tier and animation (done,
                        fingerprint.md, decision 0027)
+  fit.py               crop-box fit check: posed meshes projected against the boxes, a
+                       warning only (done, fit.md, decision 0030)
 output/
   sheets.py            pack frames, shadow cleaning, copies/stand-ins for unrendered tiers,
                        sheet size checker (sheets.md, decision 0011)
@@ -114,7 +117,9 @@ output/
 ui/
   panel.py             sidebar tab "Factorio": draws the rig/motion/ui operators (done, ui.md)
   operators.py         set_bone (decision 0025); save_outfit, load_outfit, preview_pose
-                       (decision 0021); render, stop_render, write_mod (decision 0024)
+                       (decision 0021); check_fit, render, stop_render, write_mod
+                       (decisions 0024, 0030)
+  overlay.py           crop-box overlay: gpu draw handler in the camera view (decision 0030)
   props.py             Scene.factorio_avatar_baker_preview (tier, animation, facing, frame),
                        Scene.factorio_avatar_baker_output (mod names, output folder, workers)
   preview.py           timeline range for a clip, facing → direction; no bpy

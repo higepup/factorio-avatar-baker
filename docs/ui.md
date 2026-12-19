@@ -1,7 +1,7 @@
 # Panel (N panel → Factorio)
 
 `ui/panel.py` (drawing only), `ui/operators.py`, `ui/props.py`, `ui/preview.py`,
-`ui/mapping.py` and `ui/render.py` (pure, no bpy). Intent: `design/features/import-and-map.md`,
+`ui/mapping.py` and `ui/render.py` (pure, no bpy), `ui/overlay.py` (the crop-box overlay). Intent: `design/features/import-and-map.md`,
 `outfits.md`, `animations.md`. Why this way: [decision 0021](decisions/0021-panel-preview-timeline.md).
 
 ## Layout
@@ -16,8 +16,8 @@
 | Optional Bones (in Bones, closed) | the same rows for the optional bones (plain when unmapped) | `set_bone` |
 | Outfits | one row per contract tier, a tick when saved | `save_outfit`, `load_outfit` (ui); Load is greyed when neither the tier nor No armor is saved |
 | Animations | one Action dropdown per `motion.poses.ACTION_ANIMATIONS` (`Scene.factorio_avatar_baker_actions`; empty = built-in) | `make_builtin_poses`, `import_clips` (motion) |
-| Preview | tier, animation, facing, frame | `preview_pose` (ui) |
-| Render | character, mod name, skin id, title, output folder, workers; the resulting mod and skin id; Render Everything, Render per tier, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod` (ui) |
+| Preview | tier, animation, facing, frame; Crop Boxes toggle, the fit hint, the last fit check (red box, one line per animation) | `preview_pose`, `check_fit` (ui) |
+| Render | character, mod name, skin id, title, output folder, workers; "N crop-box warning(s): see Preview" after a check that found some; the resulting mod and skin id; Render Everything, Render per tier, a progress bar while busy, the last result | `render(tier)`, `stop_render`, `write_mod` (ui) |
 
 All ids are under `factorio_avatar_baker.`. The panel draws the rig and motion operators;
 it never re-implements them.
@@ -87,9 +87,12 @@ changed):
    only missing ones render (resume); a changed mesh, material, texture file, rig or render
    setting discards the selected units' frames, a changed outfit or action only its tier's
    or animation's ([fingerprint.md](fingerprint.md));
-4. `start_render(<copy>_frames/, select_units(tiers), workers, ...)`. On `RenderBusy` it
+4. the crop-box fit check for the selected tiers (below), inside a `try`: its lines go to the
+   panel and the first one to the report; a failed check is a warning. The render goes
+   ahead either way;
+5. `start_render(<copy>_frames/, select_units(tiers), workers, ...)`. On `RenderBusy` it
    attaches to a render an earlier Blender session left running and follows it;
-5. hands the job to a `RenderSession` (`ui/render.py`) and registers the `_tick` timer
+6. hands the job to a `RenderSession` (`ui/render.py`) and registers the `_tick` timer
    (every 0.5 s, persistent across file loads; redraws the 3D views).
 
 `RenderSession.tick()`: RENDERING polls the job (`progress.json`); `done` → PACKING runs
@@ -119,6 +122,30 @@ Factorio accepts an unversioned mod folder name, so the folder survives version 
 
 **Progress text**: `312 / 1528 frames · 4 min left`; `format_eta`: estimating until the
 first frame, seconds under a minute, minutes rounded up, then hours.
+
+## Crop-box fit
+
+[fit.md](fit.md), [decision 0030](decisions/0030-crop-fit-check.md). A warning only: Render's
+poll never looks at it.
+
+- **Check Fit** (`check_fit`, no undo push): builds the render scene if it isn't there (the
+  props are part of the sprite), runs `render.fit.check` for every tier and stores
+  `fit.summary` in `ui.render.fit_lines` (Python state, cleared when a file loads). The
+  Preview panel shows a red box with one line per animation, e.g. "Tail sticks out of idle
+  by up to 11 px (north)", or "Fits every crop box"; the Render panel one line pointing to
+  Preview. Render runs the same check (step 4 above).
+- **Crop Boxes** toggle (`WindowManager.factorio_avatar_baker_crop_overlay`, not saved, so
+  it never marks the file changed): `ui/overlay.py`'s `POST_PIXEL` draw handler, added at
+  register and removed at unregister, draws the preview animation's boxes (colour white,
+  shadow grey) on the image plane of the 3D view, only while it looks through the Factorio
+  camera. Edges turn red where the evaluated meshes, as posed now, cross them
+  (`fit.crossings`, `fit.edge_segments`). Points on the box map to the view through
+  `fit.ground_point` and `location_3d_to_region_2d`.
+- **Fixing it: pose the unmapped bones.** Bones the humanoid map doesn't cover (tail, ears,
+  hair) are never keyed by clips or built-in poses (motion only writes mapped bones), so a
+  pose the user gives them in Pose mode carries into every animation and every render.
+  Preview Pose, turn the overlay on, pose the tail until no edge is red, Check Fit. The
+  panel says this in three lines under the buttons.
 
 ## Settings (`ui/props.py`)
 
@@ -158,7 +185,7 @@ them over). Headless `bpy.data.is_dirty` doesn't follow edits as the UI
 does (Python writes push no undo step), so the check replaces `operators.file_changed`. `tests/test_ui_render.py` (no Blender: names, time
 left, the session with fake workers and a fake export), `tests/test_export.py` (version kept
 on re-export, bumped on a Lua change; a partly rendered tier writes nothing).
-`tests/blender/panel_check.py` (headless: draws each panel into a recording layout,
+`tests/blender/fit_check.py` (headless: Check Fit's lines, Render enabled with a warning, the overlay handler; [fit.md](fit.md)). `tests/blender/panel_check.py` (headless: draws each panel into a recording layout,
 checks every button's operator and field exist, runs Map Bones, built-in poses, Save/Load
 and Preview, plays the timeline frame by frame), `tests/test_ui_preview.py` (no Blender).
 `tests/blender/mapping_ui_check.py` (headless: VRoid-named and MMD-named digitigrade rigs
@@ -170,5 +197,5 @@ fixes kept after save and reopen; passes with `bpy` 4.5 and 5.1), `tests/test_ui
 *Unverified (`needs-local`):* drawing in a real sidebar (row colours, the bone search
 dropdown, greyed Render with its tooltip, hint links opening the browser), a real VRM and
 PMX avatar mapped and fixed, file dialogs of Find Textures and Import Clips, camera view and Space playback on 4.5 and 5.1 with a real avatar; the progress
-bar updating and Blender staying usable during a render and while packing; a real avatar's
+bar updating and Blender staying usable during a render and while packing; the crop-box overlay's lines and red stretches in a real camera view, and Check Fit's time on a real avatar; a real avatar's
 mod loading and playing in Factorio 2.1 with skins-factored 1.4.0.

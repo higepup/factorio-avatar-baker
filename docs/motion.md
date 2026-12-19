@@ -55,7 +55,9 @@ required bone is missing) and the rest pose:
   `bases(pose, own_pose)` for a built-in; `bases_world(world, offset, own_pose)` takes the
   world rotations (character axes, every humanoid bone) and hips offset (leg lengths) directly.
 - Unmapped bones (tail, ears, hair, twist) are **not keyed**: they keep the file's own pose
-  (`matrix_basis` when the action is made), and mapped bones below them follow it.
+  (`matrix_basis` when the action is made), and mapped bones below them follow it. So a
+  pose the user gives them carries into every animation: the fix for a tail that sticks out
+  of a crop box ([ui.md](ui.md#crop-box-fit)).
 - Keys: rotation in the bone's own `rotation_mode` (quaternion with sign continuity,
   axis-angle, or Euler made compatible); location only on bones that aren't connected.
   Linear interpolation.
