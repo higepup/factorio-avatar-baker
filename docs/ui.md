@@ -70,6 +70,10 @@ greyed; `execute` still checks the same.
      loop)`, `use_preview_range` off, current frame kept inside;
   6. switches the 3D view it was pressed in to camera view (nothing headless).
 
+  The action stays assigned (Space plays it). Turning a bone it keys (a tail) by hand still
+  counts as the file's pose, and a `save_pre` handler registered with the operators stores
+  that pose on the armature before each save ([motion.md](motion.md#the-files-own-pose)).
+
 ## Render
 
 [Decision 0024](decisions/0024-panel-render-session.md). Intent:
