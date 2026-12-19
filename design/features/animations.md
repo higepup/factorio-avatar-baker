@@ -11,8 +11,9 @@ mech armor take-off, hover and landing. Use nice clips without animating by hand
 
 1. Out of the box, every Factorio animation has a built-in version that works on any mapped
    avatar, so a first render needs no clips at all.
-2. **Import clips:** the user drops FBX files (Mixamo, or the bundled CC0 library) into a
-   folder and presses **Import clips**. Each becomes an action on their avatar.
+2. **Clips:** **Use bundled clips** picks the bundled CC0 clips (one button, no files).
+   **Import clips** brings in Mixamo or other FBX clips from a folder. Each clip becomes an
+   action on the avatar.
 3. Per Factorio animation, a dropdown picks the clip. Empty = built-in.
 4. **Preview pose** shows a frame through the sprite camera. Space plays the clip in a loop.
 5. Tail, ears, hair keep the avatar's own pose (optionally with a gentle procedural sway).
