@@ -228,7 +228,7 @@ class Eevee(Engine):
         sun_up = sun.matrix_world.col[2].to_3d().normalized().z  # a sun lamp shines along -Z
         mesh = catcher.data
         old_materials = list(mesh.materials)
-        casters = [obj for obj in _avatar_objects(scene) if obj.visible_camera]
+        casters = [obj for obj in avatar_objects(scene) if obj.visible_camera]
         with _keep(scene.eevee, taa_render_samples=self.SHADOW_SAMPLES, use_raytracing=False), \
                 _keep(scene, world=None), _keep(catcher, hide_render=False), \
                 _keep(sun.data, energy=ground_sun_strength(sun_up)):
