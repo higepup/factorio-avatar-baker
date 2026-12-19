@@ -358,13 +358,12 @@ def _keyed_curves(action) -> dict:
 HAND_EDIT_TOLERANCE = 1e-4
 
 
-def _scene_time(armature):
-    """The frame (with subframe) the armature's action was last evaluated at: that of the
-    first scene using it, ``None`` if it is in none."""
-    scenes = getattr(armature, "users_scene", ())
-    if not scenes:
-        return None
-    return scenes[0].frame_current + scenes[0].frame_subframe
+def _scene_times(armature) -> set:
+    """The frames (with subframe) the armature's action may have been last evaluated at: those
+    of every scene using it (an armature linked into several scenes is posed by whichever was
+    evaluated last); empty if it is in none."""
+    return {scene.frame_current + scene.frame_subframe
+            for scene in getattr(armature, "users_scene", ())}
 
 
 def file_pose(armature) -> dict:
@@ -380,7 +379,7 @@ def file_pose(armature) -> dict:
     """
     data = armature.animation_data
     keyed = _keyed_curves(data.action) if data is not None else {}
-    time = _scene_time(armature) if keyed else None
+    times = _scene_times(armature) if keyed else set()
     stored = armature.get(FILE_POSE)
     stored = stored.to_dict() if hasattr(stored, "to_dict") else {}
     pose = {}
@@ -394,7 +393,7 @@ def file_pose(armature) -> dict:
                 curves = {index: keyed.get((pose_bone.name, channel, index))
                           for index in range(len(values))}
                 curves = {index: fcurve for index, fcurve in curves.items() if fcurve}
-                if curves and not _hand_set(values, curves, time):
+                if curves and not _hand_set(values, curves, times):
                     for index in curves:
                         values[index] = float(remembered[index])
             channels[channel] = values
@@ -402,14 +401,15 @@ def file_pose(armature) -> dict:
     return pose
 
 
-def _hand_set(values, curves, time) -> bool:
+def _hand_set(values, curves, times) -> bool:
     """Whether a channel (all its array indices together, so a quaternion is never half the
-    action's) differs from its action's value at ``time`` in any keyed index."""
-    if time is None:
-        return False
-    return any(abs(values[index] - fcurve.evaluate(time)) >
-               HAND_EDIT_TOLERANCE * max(1.0, abs(values[index]))
-               for index, fcurve in curves.items())
+    action's) differs from its action's value in some keyed index at every one of ``times``
+    (none: never)."""
+    return bool(times) and not any(
+        all(abs(values[index] - fcurve.evaluate(time)) <=
+            HAND_EDIT_TOLERANCE * max(1.0, abs(values[index]))
+            for index, fcurve in curves.items())
+        for time in times)
 
 
 def remember_file_pose(armature) -> dict:

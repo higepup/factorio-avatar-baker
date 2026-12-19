@@ -10,7 +10,8 @@ Built on pose_reset_check.py's rig: "idle" plays a picked action that keys the t
 Checked: playing the preview to another frame isn't an edit; the edit wins in the same
 session (and the idle frame still shows the action's tail); the edit survives Ctrl+S and
 reopening, as a render worker loads the file; the source token of "running" follows the
-edit, and "idle"'s doesn't move.
+edit, and "idle"'s doesn't move; a second scene holding the armature at another frame
+doesn't turn the preview's value into an edit.
 
 Run: blender -b --factory-startup --python-exit-code 1 --python tests/blender/preview_edit_check.py
 (or with a Python that has the ``bpy`` module). tests/test_blender.py runs it under pytest.
@@ -110,6 +111,7 @@ def main():
     print("playing the preview keeps the file's tail: ok")
     before = tokens()  # running's built-in action is made now
 
+
     # The owner edits the tail while the preview's action is assigned.
     rig = preview_idle()
     rig.pose.bones[tail_bone].rotation_quaternion = EDIT_TAIL
@@ -138,6 +140,26 @@ def main():
     got = tail("running")
     assert close(got, SAVED_TAIL), f"reopened: running tail {got}, want {tuple(SAVED_TAIL)}"
     print("the edit survives save and reopen: ok")
+    # Last (it changes the preview's action): the armature is also in another scene, at
+    # another frame, while the preview's tail moves. The tail matches the action at this
+    # scene's frame, so it is still no edit.
+    rig = preview_idle()
+    curve = next(c for c in rig.animation_data.action.layers[0].strips[0].channelbags[0]
+                 .fcurves if c.array_index == 0)
+    key = curve.keyframe_points[-1]
+    key.co[1] += 0.5
+    curve.update()
+    bpy.context.scene.frame_set(bpy.context.scene.frame_start + 3)
+    moving = tokens()
+    other = bpy.data.scenes.new("A second scene")
+    other.collection.objects.link(rig)
+    other.frame_current = bpy.context.scene.frame_start + 11
+    assert len(rig.users_scene) == 2
+    assert tokens() == moving, "a second scene's frame made the preview's tail an edit"
+    got = tail("running")
+    assert close(got, SAVED_TAIL), f"with a second scene: running tail {got}"
+    bpy.data.scenes.remove(other)
+    print("a second scene at another frame keeps the file's tail: ok")
     print("ALL CHECKS PASSED")
 
 

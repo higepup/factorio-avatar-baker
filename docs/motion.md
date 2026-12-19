@@ -170,8 +170,8 @@ a scale). So every animation starts from the file's own pose ([decision 0029](de
   the armature's assigned action (left by Preview Pose or a render) keys a channel and the
   channel still shows the action's value: there the value remembered in the armature
   object's custom property `fab_file_pose` (the current one if none). "The action's value"
-  = its F-curves evaluated at the frame (with subframe) of the first scene using the
-  armature, within `HAND_EDIT_TOLERANCE`, all indices of the channel together (a quaternion
+  = its F-curves evaluated at the frame (with subframe) of any scene using the
+  armature (each may have posed it last), within `HAND_EDIT_TOLERANCE`, all indices of the channel together (a quaternion
   is never half remembered). A keyed channel that differs was set by hand: its current value
   counts ([decision 0033](decisions/0033-hand-edits-beat-remembered-pose.md)). Reads only.
 - `remember_file_pose(armature)` stores `file_pose` in `fab_file_pose` without moving a

@@ -10,8 +10,8 @@ is no "leave" event short of a mode-change listener or an extra button, and play
 the action; (b) `file_pose` tells an edit from the action's value; plus remembering the pose
 on save.
 Decision: (b). A channel the assigned action keys counts as the action's only while its
-value equals what the action's F-curves give at the scene frame (first scene using the
-armature; tolerance `HAND_EDIT_TOLERANCE`, all indices of a channel together). Otherwise it
+value equals what the action's F-curves give at the scene frame (that of any scene using
+the armature; tolerance `HAND_EDIT_TOLERANCE`, all indices of a channel together). Otherwise it
 was set by hand and the current value is the file's pose. A `save_pre` handler
 (`ui/operators.py`) calls `motion.actions.remember_file_pose` on each scene's armature with
 an action assigned, so the edit is in `fab_file_pose` before the file is written.

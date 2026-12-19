@@ -95,7 +95,8 @@ a hand edit of such a channel: the animations whose action leaves it unkeyed), a
 file, a material value and the bone map.
 `tests/blender/preview_edit_check.py`: a tail edit made while Preview Pose's tail action is
 assigned changes exactly the tokens of the animations that don't key the tail, and the
-tokens stay equal across Ctrl+S and reopening.
+tokens stay equal across Ctrl+S and reopening; a second scene holding the armature at
+another frame doesn't make the preview's value an edit.
 `tests/blender/render_panel_check.py`: Render on a file with unsaved but invisible changes
 saves it and keeps every frame; a material change discards them.
 
