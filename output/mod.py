@@ -2,9 +2,10 @@
 """The mod folder: info.json, settings.lua, data.lua, animations.lua, locale, icon. No bpy.
 
 A skins-factored skin mod with one skin (docs/factorio.md). The Lua depends only on
-``contract/`` plus the mod name and skin id (docs/decisions/0003-fixed-lua-contract.md and
-0020-generated-lua-text.md): titles, author, description, version and the sheet PNGs never
-change a byte of it, so re-rendering keeps the multiplayer checksum.
+``contract/`` plus the mod name, skin id and render resolution
+(docs/decisions/0003-fixed-lua-contract.md, 0020-generated-lua-text.md and 0038): titles,
+author, description, version and the sheet PNGs never change a byte of it, so re-rendering
+keeps the multiplayer checksum.
 
 Sheets are written by ``output/sheets.py`` into :func:`sheet_dir` under ``sheet_paths``
 names; the Lua names exactly those files. In M1 the mod name, skin id and titles are passed
@@ -20,7 +21,7 @@ from pathlib import Path, PurePosixPath
 import numpy as np
 
 from ..contract.animations import SHADOW, TIERS, Tier
-from ..contract.camera import SPRITE_SCALE
+from ..contract.camera import DEFAULT_RESOLUTION, RESOLUTIONS, sprite_scale
 from ..contract.layout import layer_layout
 from .png import encode_png
 from .sheets import sheet_paths
@@ -112,7 +113,8 @@ class ModError(ValueError):
 class ModSpec:
     """Everything about the mod that isn't the contract.
 
-    Only ``name`` and ``skin_id`` reach the Lua; the rest goes to info.json and the locale.
+    Only ``name``, ``skin_id`` and ``resolution`` reach the Lua; the rest goes to info.json
+    and the locale.
     """
 
     name: str  # mod name: folder, info.json, ``__name__/`` paths
@@ -122,6 +124,9 @@ class ModSpec:
     version: str = "1.0.0"
     author: str = ""
     description: str = ""
+    #: Render resolution (``contract.camera.RESOLUTIONS``): sizes the sheets and sets the
+    #: Lua ``scale``, so it reaches the Lua and switching it bumps the version.
+    resolution: int = DEFAULT_RESOLUTION
 
     def __post_init__(self):
         if not _MOD_NAME.fullmatch(self.name):
@@ -133,6 +138,8 @@ class ModSpec:
             )
         if self.skin_id in _RESERVED_SKIN_IDS:
             raise ModError(f"skin id {self.skin_id!r} is skins-factored's own skin")
+        if isinstance(self.resolution, bool) or self.resolution not in RESOLUTIONS:
+            raise ModError(f"resolution {self.resolution!r}: use one of {RESOLUTIONS}")
         if not _VERSION.fullmatch(self.version):
             raise ModError(f"version {self.version!r}: use major.minor.patch, e.g. 1.0.0")
         for field in ("title", "character_name"):
@@ -181,7 +188,7 @@ def _mod_path(spec: ModSpec, path: PurePosixPath) -> str:
 def _sheet_files(spec: ModSpec, tier_id: str, animation_name: str, layer: str) -> list[str]:
     return [
         _mod_path(spec, PurePosixPath(GRAPHICS_DIR) / p)
-        for p in sheet_paths(tier_id, animation_name, layer)
+        for p in sheet_paths(tier_id, animation_name, layer, spec.resolution)
     ]
 
 
@@ -241,7 +248,7 @@ def _lua_table(fields: dict, indent: int) -> str:
 
 
 def _layer(spec: ModSpec, tier_id: str, anim, layer: str) -> dict:
-    lay = layer_layout(tier_id, anim.name, layer)
+    lay = layer_layout(tier_id, anim.name, layer, spec.resolution)
     files = _sheet_files(spec, tier_id, anim.name, layer)
     fields = {}
     if lay.split:
@@ -255,8 +262,8 @@ def _layer(spec: ModSpec, tier_id: str, anim, layer: str) -> dict:
     fields["direction_count"] = anim.directions
     fields["line_length"] = lay.line_length
     fields["animation_speed"] = anim.speed
-    fields["shift"] = list(anim.boxes[layer].shift)
-    fields["scale"] = SPRITE_SCALE
+    fields["shift"] = list(anim.boxes[layer].shift)  # in tiles: the same at every resolution
+    fields["scale"] = sprite_scale(spec.resolution)
     if layer == SHADOW:
         fields["draw_as_shadow"] = True
     return fields

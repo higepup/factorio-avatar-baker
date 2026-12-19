@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from types import MappingProxyType
 
-from .camera import PIXELS_PER_TILE
+from .camera import DEFAULT_RESOLUTION, PIXELS_PER_TILE, check_resolution
 
 #: Sprite layers rendered per frame. Vanilla's runtime-tint ``_mask`` and the mech ``-light``
 #: layers are not produced.
@@ -63,6 +63,12 @@ class Box:
     def contains(self, x: float, y: float) -> bool:
         return self.left <= x <= self.right and self.top <= y <= self.bottom
 
+    def scaled(self, factor: int) -> "Box":
+        """The box in pixels of a render at resolution ``factor`` (every edge times it).
+        Its :attr:`shift` is not the Lua shift: that comes from the 1× box."""
+        return Box(self.left * factor, self.top * factor, self.right * factor,
+                   self.bottom * factor)
+
 
 @dataclass(frozen=True)
 class Animation:
@@ -81,6 +87,10 @@ class Animation:
     @property
     def layers(self) -> tuple[str, ...]:
         return tuple(layer for layer in LAYERS if layer in self.boxes)
+
+    def box(self, layer: str, resolution: int = DEFAULT_RESOLUTION) -> Box:
+        """The crop box of ``layer`` in pixels of a render at ``resolution``."""
+        return self.boxes[layer].scaled(check_resolution(resolution))
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,7 @@
 """Render workers without Blender: launch command, units, split, stamps, lock, resume and
 progress, with tests/workers_fake_child.py standing in for the child Blender."""
 
+import hashlib
 import importlib
 import json
 import os
@@ -135,6 +136,27 @@ def test_stamps_discard_only_stale_units(tmp_path):
     assert workers.apply_stamps(tmp_path, [b], "OTHER", "src1") == [b]
 
 
+def test_quality_and_resolution_are_in_the_key(tmp_path):
+    unit = workers.Unit("mech", "idle_with_gun_in_air", 0)
+    anim = workers.animation(unit.tier, unit.animation)
+    boxes = {layer: [b.left, b.top, b.right, b.bottom] for layer, b in anim.boxes.items()}
+    before_presets = hashlib.sha256(json.dumps(
+        [workers.STAMP_VERSION, "CYCLES", "src", unit.as_list(), anim.frames, anim.directions,
+         anim.loop, anim.prop, boxes], sort_keys=True).encode()).hexdigest()[:20]
+    # Fast at 1x is what every render used before presets: frames on disk are kept.
+    assert workers.unit_key(unit, "CYCLES", "src") == before_presets
+    assert workers.unit_key(unit, "CYCLES", "src", "FAST", 1) == before_presets
+    keys = {workers.unit_key(unit, "CYCLES", "src", q, r)
+            for q in ("FAST", "BEST") for r in (1, 2)}
+    assert len(keys) == 4
+    _touch_frames(tmp_path, unit, range(5))
+    workers.apply_stamps(tmp_path, [unit], "CYCLES", "src")
+    _touch_frames(tmp_path, unit, range(5))
+    assert workers.apply_stamps(tmp_path, [unit], "CYCLES", "src", "FAST", 1) == []
+    assert workers.apply_stamps(tmp_path, [unit], "CYCLES", "src", "BEST", 1) == [unit]
+    assert unit.missing(tmp_path) == list(range(5))
+
+
 def test_source_per_unit(tmp_path):
     """A source function gives each unit its own token: a change seen by one unit (its
     outfit, its action) discards only that unit's frames."""
@@ -200,6 +222,17 @@ def _finish(job, timeout=60.0):
     return progress
 
 
+def test_job_carries_quality_and_resolution(tmp_path, fake):
+    units = workers.select_units(**HOVER, directions=[0])
+    job = workers.start_render(tmp_path, units, 1, "src", command=fake, quality="BEST",
+                               resolution=2)
+    _finish(job)
+    saved = json.loads((tmp_path / workers.JOB_FILE).read_text())
+    assert (saved["quality"], saved["resolution"]) == ("BEST", 2)
+    stamp = json.loads(workers.stamp_path(tmp_path, *units[0].as_list()[:2]).read_text())
+    assert stamp["directions"]["0"] == workers.unit_key(units[0], "CYCLES", "src", "BEST", 2)
+
+
 def test_full_render_and_progress(tmp_path, fake):
     units = workers.select_units(**HOVER)
     job = workers.start_render(tmp_path, units, 3, "src", command=fake)
@@ -235,6 +268,13 @@ def test_unknown_engine_is_refused(tmp_path, fake):
     with pytest.raises(KeyError, match="BLENDER_WORKBENCH"):
         workers.start_render(tmp_path, workers.select_units(**HOVER), 1, "src",
                              engine_id="BLENDER_WORKBENCH", command=fake)
+    assert not (tmp_path / workers.LOCK_FILE).exists()
+
+
+def test_unknown_quality_is_refused(tmp_path, fake):
+    with pytest.raises(KeyError, match="ULTRA"):
+        workers.start_render(tmp_path, workers.select_units(**HOVER), 1, "src",
+                             quality="ULTRA", command=fake)
     assert not (tmp_path / workers.LOCK_FILE).exists()
 
 

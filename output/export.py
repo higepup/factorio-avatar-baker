@@ -31,11 +31,13 @@ class Export:
 
 def export_mod(frame_dir, mod_dir, spec: mod.ModSpec, progress=None) -> Export:
     """Pack every tier's sheets from ``frame_dir`` into ``mod_dir``'s ``graphics/`` and write
-    the mod's text files. ``progress(path)`` is called per sheet packed."""
+    the mod's text files. ``progress(path)`` is called per sheet packed. The frames must be
+    rendered at ``spec.resolution``."""
     mod_dir = Path(mod_dir)
     version, previous = mod.release_version(spec, mod_dir)
     spec = replace(spec, version=version)
-    tiers = sheets.build_sheets(frame_dir, mod.sheet_dir(mod_dir), progress=progress)
+    tiers = sheets.build_sheets(frame_dir, mod.sheet_dir(mod_dir), progress=progress,
+                                resolution=spec.resolution)
     mod.write_mod(spec, mod_dir)
     return Export(mod_dir, spec, tiers, previous)
 

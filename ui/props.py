@@ -4,7 +4,8 @@
 - ``Scene.factorio_avatar_baker_preview``: what Preview Pose shows (tier, animation,
   facing, frame). Read by attribute; ``scene["..."]`` doesn't see it on 5.0+.
 - ``Scene.factorio_avatar_baker_output``: the mod (character name, mod name, skin id,
-  title), its output folder, the render engine and the number of render workers.
+  title), its output folder, the render engine, the number of render workers, the quality
+  preset and the resolution.
 """
 
 import bpy
@@ -18,6 +19,25 @@ SCENE_OUTPUT = "factorio_avatar_baker_output"
 
 #: Output folder default: next to the working copy.
 DEFAULT_OUTPUT_DIR = "//factorio_mods"
+
+#: Quality presets (``render.passes.QUALITIES``); Fast is the default (decision 0038).
+QUALITY_ITEMS = [
+    ("FAST", "Fast", "Few samples: the look the prototype found as good as more, quickest "
+     "render (default)"),
+    ("BEST", "Best", "4× the samples: less noise in colour and shadow; the render takes "
+     "longer"),
+]
+#: Resolutions (``contract.camera.RESOLUTIONS``) as enum ids; 1× is the default.
+RESOLUTION_ITEMS = [
+    ("1", "1×", "Vanilla high-resolution sprite size (64 px per tile, default)"),
+    ("2", "2×", "Twice the pixels each way (128 px per tile): about 3× the render time; "
+     "changes the mod's Lua, so its version goes up"),
+]
+
+
+def resolution_of(settings) -> int:
+    """The picked resolution as an int (1 or 2)."""
+    return int(settings.resolution)
 
 #: name → stable enum number (index over all tiers), so a pick survives a tier switch.
 _NUMBERS = {name: i for i, name in enumerate(all_preview_animations())}
@@ -111,6 +131,19 @@ class FACTORIO_AVATAR_BAKER_PG_output(bpy.types.PropertyGroup):
         min=1,
         soft_max=8,
         max=32,
+    )
+    quality: bpy.props.EnumProperty(
+        name="Quality",
+        description="Render samples. Changing it re-renders every frame at the next Render",
+        items=QUALITY_ITEMS,
+        default="FAST",
+    )
+    resolution: bpy.props.EnumProperty(
+        name="Resolution",
+        description="Sprite resolution. 2× renders into its own frame folder, takes about 3× "
+        "as long and changes the mod's Lua, so the mod version goes up",
+        items=RESOLUTION_ITEMS,
+        default="1",
     )
 
 

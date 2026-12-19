@@ -106,22 +106,24 @@ def full_box() -> Box:
     )
 
 
-def camera_frame(box: Box) -> CameraFrame:
-    """Camera and render values whose image is exactly ``box`` (pixels around the anchor).
+def camera_frame(box: Box, resolution: int = cam.DEFAULT_RESOLUTION) -> CameraFrame:
+    """Camera and render values whose image is exactly ``box`` (pixels around the anchor, at
+    ``resolution``: a 2× box is a 1× box :meth:`~Box.scaled` by 2, framing the same metres).
 
     The camera axis passes through the anchor (world origin). Horizontally one pixel is
-    ``1 / PIXELS_PER_METRE`` metres; vertically the image is stretched by
+    ``1 / pixels_per_metre(resolution)`` metres; vertically the image is stretched by
     ``CAMERA_VERTICAL_STRETCH``, done with a non-square pixel aspect, so the result matches
     ``contract.camera.project``.
     """
     width, height = box.width, box.height
     cx, cy = box.center
-    ortho_scale = width / cam.PIXELS_PER_METRE
+    ppm = cam.pixels_per_metre(resolution)
+    ortho_scale = width / ppm
     # Pixel aspect = world width : world height of one pixel. Blender wants both >= 1.
     stretch = cam.CAMERA_VERTICAL_STRETCH
     # Camera-plane metres of the box centre: right = cx / ppm, up = -cy / (ppm * stretch).
-    shift_x = (cx / cam.PIXELS_PER_METRE) / ortho_scale
-    shift_y = (-cy / (cam.PIXELS_PER_METRE * stretch)) / ortho_scale
+    shift_x = (cx / ppm) / ortho_scale
+    shift_y = (-cy / (ppm * stretch)) / ortho_scale
     return CameraFrame(width, height, ortho_scale, shift_x, shift_y, stretch, 1.0)
 
 
@@ -299,10 +301,11 @@ def _setup_camera(scene, coll):
     return obj
 
 
-def frame_camera(scene, box: Box) -> CameraFrame:
-    """Frame the scene's own camera and render size on ``box``, no border. Returns the
-    values set. The render may instead keep the full frame and use :func:`set_border`."""
-    frame = camera_frame(box)
+def frame_camera(scene, box: Box, resolution: int = cam.DEFAULT_RESOLUTION) -> CameraFrame:
+    """Frame the scene's own camera and render size on ``box`` (pixels at ``resolution``),
+    no border. Returns the values set. The render may instead keep the full frame and use
+    :func:`set_border`."""
+    frame = camera_frame(box, resolution)
     camera = own_objects(scene)[CAMERA]
     camera.data.ortho_scale = frame.ortho_scale
     camera.data.shift_x = frame.shift_x

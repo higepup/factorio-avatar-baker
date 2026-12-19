@@ -74,7 +74,7 @@ Parallel waves: (1) M1-1 · (2) M1-2, M1-5, M1-10, M1-15 · (3) M1-3, M1-6 ·
 | M2-14 | Mapping UI + find textures + add-on hints | ui | M2-4, M2-5 | needs-local |
 | M2-15 | Look, engine, name, export controls | ui | M2-14, M2-8, M2-11, M2-13 | needs-local; VRM/MMD end-to-end |
 | M2-D1 | EEVEE default, Cycles fallback? | render | M2-10 | decided: Cycles default, EEVEE option |
-| M2-D2 | Fast/Best quality and 2× resolution? | render | – | needs-design; 2× changes the contract |
+| M2-D2 | Fast/Best quality and 2× resolution? | render | – | decided: Fast and 1× default, Best and 2× options ([decision 0038](decisions/0038-quality-presets-and-resolution.md)); #39 |
 | M2-D3 | Working copy: strip or only hide unseen meshes? | rig | – | decided: strip in a render copy for the workers ([render-copy.md](render-copy.md)) |
 | M2-tiers | Configurable armor tiers | contract | – | needs-design; #41 |
 
@@ -91,8 +91,7 @@ Parallel waves: (1) M2-1, M2-6, M2-9, M2-12 · (2) M2-2, M2-10, M2-13 · (3) M2-
 
 ## Open questions (owner)
 
-1. What Fast/Best mean; offer 2× resolution (M2-D2).
-2. Bundled clip set and who authors a mining clip (M2-6 → M2-8).
-3. Mod `thumbnail.png` and a small "server copy": not in a milestone yet.
-4. Do locale files count in the multiplayer checksum? Unverified; treated as fixed.
-5. Configurable armor tiers (M2-tiers, #41).
+1. Bundled clip set and who authors a mining clip (M2-6 → M2-8).
+2. Mod `thumbnail.png` and a small "server copy": not in a milestone yet.
+3. Do locale files count in the multiplayer checksum? Unverified; treated as fixed.
+4. Configurable armor tiers (M2-tiers, #41).

@@ -44,6 +44,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..contract.animations import TIERS, animation, frame_path, tier
+from ..contract.camera import DEFAULT_RESOLUTION
 from . import render_copy
 
 # First output line of a worker that started; the parent looks for it.
@@ -76,6 +77,11 @@ COPY_BEAT = 10.0
 
 #: Bump when a change here or in ``render/passes.py`` changes the pixels of a frame.
 STAMP_VERSION = 1
+
+#: Quality the stamp key leaves out (``render.passes.DEFAULT_QUALITY``; not imported, as
+#: ``passes`` imports the render scene). Fast is the settings every render used before
+#: presets existed, so its keys, and the frames on disk, stay as they were.
+KEY_DEFAULT_QUALITY = "FAST"
 
 # Worker states. RUNNING covers "starting" (loading the .blend) too.
 RUNNING = "running"
@@ -222,13 +228,24 @@ def unit_source(source, unit) -> str:
     return source(unit) if callable(source) else source
 
 
-def unit_key(unit: Unit, engine_id: str, source: str) -> str:
+def unit_key(unit: Unit, engine_id: str, source: str, quality: str = KEY_DEFAULT_QUALITY,
+             resolution: int = DEFAULT_RESOLUTION) -> str:
     """Hash of everything that decides a unit's pixels: stamp version, engine, the
-    animation's contract values (frames, loop, crop boxes, prop) and the source token."""
+    animation's contract values (frames, loop, crop boxes, prop), the source token, the
+    quality preset and the resolution. Fast at 1× hashes as before presets existed (the
+    same settings), so those frames are kept; any other quality or resolution is its own
+    key."""
     anim = animation(unit.tier, unit.animation)
     boxes = {layer: [b.left, b.top, b.right, b.bottom] for layer, b in anim.boxes.items()}
     data = [STAMP_VERSION, engine_id, source, unit.as_list(), anim.frames, anim.directions,
             anim.loop, anim.prop, boxes]
+    options = {}
+    if quality != KEY_DEFAULT_QUALITY:
+        options["quality"] = quality
+    if resolution != DEFAULT_RESOLUTION:
+        options["resolution"] = resolution
+    if options:
+        data.append(options)
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:20]
 
 
@@ -236,7 +253,9 @@ def stamp_path(frame_dir, tier_id: str, animation_name: str) -> Path:
     return Path(frame_dir) / tier_id / animation_name / STAMP_FILE
 
 
-def apply_stamps(frame_dir, units, engine_id: str, source: str) -> list[Unit]:
+def apply_stamps(frame_dir, units, engine_id: str, source: str,
+                 quality: str = KEY_DEFAULT_QUALITY,
+                 resolution: int = DEFAULT_RESOLUTION) -> list[Unit]:
     """Delete the frames of every unit whose stamp differs from its new key (or has none),
     then record the new keys. Returns the units whose frames were discarded. Leftover
     ``.tmp`` files of the units are removed too."""
@@ -250,7 +269,7 @@ def apply_stamps(frame_dir, units, engine_id: str, source: str) -> list[Unit]:
         stamp = _read_json(path, {})
         keys = stamp.get("directions", {}) if isinstance(stamp, dict) else {}
         for unit in anim_units:
-            key = unit_key(unit, engine_id, unit_source(source, unit))
+            key = unit_key(unit, engine_id, unit_source(source, unit), quality, resolution)
             stale = keys.get(str(unit.direction)) != key
             for frame in range(unit.frames()):
                 for file in unit.frame_files(frame_dir, frame):
@@ -391,7 +410,8 @@ def copy_tokens(source, scene_name) -> str:
 
 def start_render(frame_dir, units, workers: int, source: str, *, blend=None, package=None,
                  binary=None, scene=None, engine_id: str = "CYCLES", command=None,
-                 copy: bool = False):
+                 copy: bool = False, quality: str = KEY_DEFAULT_QUALITY,
+                 resolution: int = DEFAULT_RESOLUTION):
     """Start a render of ``units`` into ``frame_dir`` with up to ``workers`` children.
 
     ``source`` is the stamp's source token: a string, or a function of the unit
@@ -405,6 +425,9 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
     that, for tests. ``scene`` is the scene name the children render (default: the file's
     active scene). ``engine_id`` is a key of ``passes.ENGINES`` (``KeyError`` otherwise); it
     is part of every unit's stamp key, so switching engine renders the units again.
+    ``quality`` (``render.passes.QUALITIES``) and ``resolution``
+    (``contract.camera.RESOLUTIONS``) go to the children and into the stamp key; frames
+    of another quality or resolution are discarded like any stale frame.
 
     With ``copy``, the workers don't open ``blend`` (the setup file): one more child, the
     copy maker (``index`` = :data:`COPY_INDEX`), opens it, strips it and saves the render
@@ -416,7 +439,8 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
         raise ValueError("a render copy is made from a saved setup file: pass blend")
     from . import passes
 
-    passes.engine(engine_id)  # an unknown engine fails here, not in every child
+    passes.engine(engine_id)  # an unknown engine or quality fails here, not in every child
+    passes.check_quality(quality)
     frame_dir = Path(frame_dir).resolve()
     if any_render_running():
         raise RenderBusy("a render is already running; one render at a time")
@@ -427,7 +451,7 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
     try:
         (frame_dir / STOP_FILE).unlink(missing_ok=True)
         units = sorted(set(units))
-        apply_stamps(frame_dir, units, engine_id, source)
+        apply_stamps(frame_dir, units, engine_id, source, quality, resolution)
         left = {u: len(u.missing(frame_dir)) for u in units}
         frames_total = sum(u.frames() for u in units)
         shares = split_units(units, workers, left)
@@ -435,6 +459,8 @@ def start_render(frame_dir, units, workers: int, source: str, *, blend=None, pac
             "job": job_id,
             "frame_dir": str(frame_dir),
             "engine": engine_id,
+            "quality": quality,
+            "resolution": resolution,
             "scene": scene,
             "sources": {f"{u.tier}/{u.animation}/{u.direction}": unit_source(source, u)
                         for u in units},
@@ -789,15 +815,17 @@ def blender_copy_maker(scene_name, path, beat=None):
     return {"removed": len(info["removed"]), "size": info["size"]}
 
 
-def blender_renderer(frame_dir, scene_name=None, engine_id: str = "CYCLES"):
+def blender_renderer(frame_dir, scene_name=None, engine_id: str = "CYCLES",
+                     quality: str = KEY_DEFAULT_QUALITY, resolution: int = DEFAULT_RESOLUTION):
     """``render_frame`` for :func:`run_worker` inside Blender: ``render/passes.py`` on the
-    loaded file's scene (posed at the animation's sample time, one file per layer)."""
+    loaded file's scene (posed at the animation's sample time, one file per layer), at
+    ``quality`` and ``resolution``."""
     import bpy
 
     from . import passes
 
     scene = bpy.data.scenes[scene_name] if scene_name else bpy.context.scene
-    passes.setup(scene, engine_id)
+    passes.setup(scene, engine_id, resolution)
 
     def render_frame(unit, frame, layers):
         anim = animation(unit.tier, unit.animation)
@@ -805,7 +833,8 @@ def blender_renderer(frame_dir, scene_name=None, engine_id: str = "CYCLES"):
             for layer in layers:
                 path = Path(frame_dir) / frame_path(unit.tier, unit.animation,
                                                     unit.direction, frame, layer)
-                passes.render_layer(scene, layer, anim.boxes[layer], path, engine_id)
+                passes.render_layer(scene, layer, anim.boxes[layer], path, engine_id,
+                                    quality, resolution)
 
     return render_frame
 
@@ -849,7 +878,9 @@ def main(argv=None):
         job = json.loads(Path(job_path).read_text(encoding="utf-8"))
 
         def renderer():
-            return blender_renderer(job["frame_dir"], job.get("scene"), job["engine"])
+            return blender_renderer(job["frame_dir"], job.get("scene"), job["engine"],
+                                    job.get("quality", KEY_DEFAULT_QUALITY),
+                                    job.get("resolution", DEFAULT_RESOLUTION))
 
         if job.get("render_copy"):
             def open_copy(path):

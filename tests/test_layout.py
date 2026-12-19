@@ -120,3 +120,30 @@ def test_no_blender_imports():
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
             names.add(node.module.split(".")[0])
     assert not names & {"bpy", "mathutils", "bmesh"}
+
+
+# --- resolution ----------------------------------------------------------------------------
+
+
+def test_every_layer_has_a_layout_at_2x():
+    """2× doubles each crop box; every layer still fits (wrapping or splitting as needed)."""
+    for t in anim.TIERS:
+        for a in t.animations:
+            for layer in a.layers:
+                one = layout.layer_layout(t.id, a.name, layer)
+                two = layout.layer_layout(t.id, a.name, layer, 2)
+                assert (two.frame_width, two.frame_height) == (2 * one.frame_width,
+                                                               2 * one.frame_height)
+                _check_packing(two)
+
+
+def test_2x_splits_the_tallest_layers():
+    # Mech running_with_gun main: 40 directions of 384 px no longer fit one 8192 px file.
+    lay = layout.layer_layout("mech", "running_with_gun", anim.MAIN, 2)
+    assert lay.split and lay.file_count == 2
+    assert not layout.layer_layout("mech", "running_with_gun", anim.MAIN).split
+
+
+def test_bad_resolution():
+    with pytest.raises(ValueError):
+        layout.layer_layout("none", "idle", anim.MAIN, 3)

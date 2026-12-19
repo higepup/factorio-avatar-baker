@@ -13,8 +13,9 @@ import threading
 import unicodedata
 from pathlib import Path
 
+from ..contract.camera import DEFAULT_RESOLUTION, RESOLUTIONS, sprite_scale
 from ..output.export import export_mod
-from ..output.mod import ModError, ModSpec
+from ..output.mod import ANIMATIONS_LUA, ModError, ModSpec
 from ..render import render_copy, workers
 
 RENDERING = "rendering"
@@ -27,7 +28,8 @@ BUSY = (RENDERING, PACKING)
 #: Seconds between two ticks of the panel's timer.
 TICK = 0.5
 
-#: Folder next to the working copy that holds the frames: ``<stem>_frames``.
+#: Folder next to the working copy that holds the frames: ``<stem>_frames``; a 2× render
+#: uses ``<stem>_frames_2x``, so switching resolution back finds the old frames.
 FRAMES_SUFFIX = "_frames"
 
 _MOD_SUFFIX = "-character"
@@ -56,7 +58,8 @@ def derived_names(character: str) -> dict:
     }
 
 
-def mod_spec(character: str, mod_name: str = "", skin_id: str = "", title: str = "") -> ModSpec:
+def mod_spec(character: str, mod_name: str = "", skin_id: str = "", title: str = "",
+             resolution: int = DEFAULT_RESOLUTION) -> ModSpec:
     """The :class:`ModSpec` of the panel's settings; a blank field takes the name derived from
     the character name. Raises ``ModError`` with a message for the user."""
     character = character.strip()
@@ -68,13 +71,60 @@ def mod_spec(character: str, mod_name: str = "", skin_id: str = "", title: str =
         raise ModError("Type a character name")
     if not mod_name or not skin_id:
         raise ModError("Type a mod name and skin id (the character name has no Latin letters)")
-    return ModSpec(name=mod_name, skin_id=skin_id, title=title, character_name=character)
+    return ModSpec(name=mod_name, skin_id=skin_id, title=title, character_name=character,
+                   resolution=resolution)
 
 
-def frames_dir(blend_path) -> Path:
-    """The frame folder of a working copy: ``<folder>/<stem>_frames``."""
+def frames_dir(blend_path, resolution: int = DEFAULT_RESOLUTION) -> Path:
+    """The frame folder of a working copy: ``<folder>/<stem>_frames``, at 2×
+    ``<stem>_frames_2x``. Frames of each resolution keep their own folder (and stamps)."""
     blend_path = Path(blend_path)
-    return blend_path.with_name(blend_path.stem + FRAMES_SUFFIX)
+    suffix = FRAMES_SUFFIX if resolution == DEFAULT_RESOLUTION else f"{FRAMES_SUFFIX}_{resolution}x"
+    return blend_path.with_name(blend_path.stem + suffix)
+
+
+_SCALE = re.compile(rb"^\s*scale = ([0-9.]+),$", re.MULTILINE)
+#: ``animations.lua`` path → ((mtime_ns, size), resolution or None): the panel redraws often.
+_WRITTEN: dict = {}
+
+
+def written_resolution(mod_dir) -> int | None:
+    """The resolution the mod in ``mod_dir`` was written at, from the ``scale`` in its
+    ``animations.lua``; ``None`` when there is none or it is not one this extension writes."""
+    path = Path(mod_dir) / ANIMATIONS_LUA
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    cached = _WRITTEN.get(str(path))
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    found = None
+    try:
+        match = _SCALE.search(path.read_bytes())
+    except OSError:
+        match = None
+    if match is not None:
+        try:
+            scale = float(match.group(1))
+        except ValueError:
+            scale = None
+        found = next((r for r in RESOLUTIONS if sprite_scale(r) == scale), None)
+    _WRITTEN[str(path)] = (stamp, found)
+    return found
+
+
+def resolution_warning(mod_dir, resolution: int) -> tuple[str, ...]:
+    """The panel's warning lines when the picked resolution differs from the one the mod in
+    ``mod_dir`` was written at: writing it changes the Lua, so the version goes up. Empty
+    when they match or no mod is written yet (its first version is not a bump)."""
+    written = written_resolution(mod_dir)
+    if written is None or written == resolution:
+        return ()
+    return (f"Mod written at {written}×: {resolution}× changes its Lua,",
+            "so the mod version goes up and every player",
+            "needs the new version")
 
 
 def format_eta(seconds) -> str:

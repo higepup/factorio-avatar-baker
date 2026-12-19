@@ -20,6 +20,7 @@ Rules used here, so ``output/`` can place frames without thinking about Factorio
 from dataclasses import dataclass
 
 from .animations import animation
+from .camera import DEFAULT_RESOLUTION
 
 #: Largest sheet side Factorio accepts, in pixels.
 MAX_SHEET_PX = 8192
@@ -114,10 +115,12 @@ def sheet_layout(
     )
 
 
-def layer_layout(tier_id: str, animation_name: str, layer: str) -> SheetLayout:
-    """Layout of one layer of a contract animation, sized by its crop box."""
+def layer_layout(tier_id: str, animation_name: str, layer: str,
+                 resolution: int = DEFAULT_RESOLUTION) -> SheetLayout:
+    """Layout of one layer of a contract animation, sized by its crop box at ``resolution``
+    (``contract.camera.RESOLUTIONS``)."""
     anim = animation(tier_id, animation_name)
     if layer not in anim.layers:
         raise KeyError(f"{tier_id}/{animation_name} has no {layer!r} layer")
-    box = anim.boxes[layer]
+    box = anim.box(layer, resolution)
     return sheet_layout(box.width, box.height, anim.frames, anim.directions)

@@ -61,6 +61,34 @@ def test_mod_spec_non_latin_with_own_names():
 def test_frames_dir(tmp_path):
     assert render_ui.frames_dir(tmp_path / "avatar_factorio.blend") == \
         tmp_path / "avatar_factorio_frames"
+    assert render_ui.frames_dir(tmp_path / "avatar_factorio.blend", 1) == \
+        tmp_path / "avatar_factorio_frames"
+    assert render_ui.frames_dir(tmp_path / "avatar_factorio.blend", 2) == \
+        tmp_path / "avatar_factorio_frames_2x"
+
+
+def test_mod_spec_resolution():
+    assert render_ui.mod_spec("Nova").resolution == 1
+    assert render_ui.mod_spec("Nova", resolution=2).resolution == 2
+    with pytest.raises(mod.ModError):
+        render_ui.mod_spec("Nova", resolution=4)
+
+
+def test_resolution_warning(tmp_path):
+    folder = tmp_path / "nova-character"
+    assert render_ui.written_resolution(folder) is None
+    assert render_ui.resolution_warning(folder, 2) == ()  # nothing written: no bump
+    mod.write_mod(render_ui.mod_spec("Nova"), folder)
+    assert render_ui.written_resolution(folder) == 1
+    assert render_ui.resolution_warning(folder, 1) == ()
+    lines = render_ui.resolution_warning(folder, 2)
+    assert lines and "1×" in lines[0] and "version" in " ".join(lines)
+    mod.write_mod(render_ui.mod_spec("Nova", resolution=2), folder)
+    assert render_ui.written_resolution(folder) == 2
+    assert render_ui.resolution_warning(folder, 2) == ()
+    assert render_ui.resolution_warning(folder, 1)
+    (folder / mod.ANIMATIONS_LUA).write_text("-- edited by hand\n", encoding="utf-8")
+    assert render_ui.written_resolution(folder) is None
 
 
 @pytest.mark.parametrize("seconds, text", [

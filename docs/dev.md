@@ -52,7 +52,9 @@ Helpers that aren't checks themselves (e.g. `workers_child.py`, the child proces
 `scripts/bench_engines.py` times each engine's colour and shadow render (one warm-up frame,
 then `--frames`) and a worker render of `--units` with `--workers 1,2,3`, then prints Markdown
 tables and a `BENCH {json}` line. Without a .blend it uses the box test rig
-(`--subdivide 6` ≈ 120k faces); with a working copy it renders that file's scene:
+(`--subdivide 6` ≈ 120k faces); with a working copy it renders that file's scene.
+`--quality FAST|BEST` and `--resolution 1|2` time a preset and resolution
+([passes.md](passes.md#quality-presets)):
 
 ```
 blender -b <working copy.blend> --python scripts/bench_engines.py -- --units none:running:0-7
