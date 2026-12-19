@@ -23,7 +23,7 @@ from ..rig.working_copy import copy_of
 from . import mapping
 from . import render as render_ui
 from .preview import clamp_frame, direction_for, facing_heading, preview_range
-from .props import SCENE_OUTPUT, SCENE_PREVIEW, animation_of
+from .props import SCENE_OUTPUT, SCENE_PREVIEW, animation_of, resolution_of
 
 _TIER_ITEMS = [(t.id, t.label, f"The {t.label} tier") for t in TIERS]
 
@@ -432,14 +432,15 @@ def _output(context):
     """``(ModSpec, mod folder, frame folder)`` of the scene's settings; raises ``ModError``
     with a message for the user."""
     settings = getattr(context.scene, SCENE_OUTPUT)
+    resolution = resolution_of(settings)
     spec = render_ui.mod_spec(settings.character_name, settings.mod_name, settings.skin_id,
-                              settings.title)
+                              settings.title, resolution)
     if not bpy.data.filepath:
         raise ModError("Save the file first (Make Factorio Copy)")
     if not settings.output_dir.strip():
         raise ModError("Pick an output folder")
     folder = Path(bpy.path.abspath(settings.output_dir)).resolve()
-    return spec, folder / spec.name, render_ui.frames_dir(bpy.data.filepath)
+    return spec, folder / spec.name, render_ui.frames_dir(bpy.data.filepath, resolution)
 
 
 class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
@@ -512,7 +513,9 @@ class FACTORIO_AVATAR_BAKER_OT_render(bpy.types.Operator):
         try:
             job = workers.start_render(frame_dir, units, settings.workers, source, blend=blend,
                                        scene=scene.name, engine_id=settings.engine,
-                                       command=command, copy=True)
+                                       command=command, copy=True,
+                                       quality=settings.quality,
+                                       resolution=resolution_of(settings))
         except workers.RenderBusy as error:
             job = workers.attach(frame_dir)
             if job is None or not workers.render_running(frame_dir):

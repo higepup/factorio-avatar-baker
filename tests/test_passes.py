@@ -73,7 +73,8 @@ def test_cycles_shadow_alpha_is_the_film_alpha():
 def test_engines():
     assert passes.engine() is passes.ENGINES[passes.DEFAULT_ENGINE]
     cycles = passes.engine(passes.CYCLES)
-    assert (cycles.COLOUR_SAMPLES, cycles.SHADOW_SAMPLES, cycles.SHADOW_BOUNCES) == (16, 4, 0)
+    assert cycles.preset() == cycles.preset(passes.FAST) == passes.Preset(16, 4)
+    assert cycles.SHADOW_BOUNCES == 0
     with pytest.raises(KeyError):
         passes.engine("BLENDER_WORKBENCH")
 
@@ -114,7 +115,21 @@ def test_eevee_is_registered_but_not_the_default():
     assert passes.DEFAULT_ENGINE == passes.CYCLES
     eevee = passes.engine(passes.EEVEE)
     assert isinstance(eevee, passes.Eevee) and eevee.id == passes.EEVEE
-    assert (eevee.COLOUR_SAMPLES, eevee.SHADOW_SAMPLES) == (16, 4)
+    assert eevee.preset() == passes.Preset(16, 4)
+
+
+def test_quality_presets():
+    assert passes.DEFAULT_QUALITY == passes.FAST
+    assert passes.QUALITIES == (passes.FAST, passes.BEST)
+    for eng in passes.ENGINES.values():
+        assert set(eng.PRESETS) == set(passes.QUALITIES)
+        fast, best = eng.preset(passes.FAST), eng.preset(passes.BEST)
+        # Fast is what every render used before presets (keeps old frames' stamps valid).
+        assert fast == passes.Preset(16, 4)
+        assert best.colour_samples > fast.colour_samples
+        assert best.shadow_samples > fast.shadow_samples
+        with pytest.raises(KeyError):
+            eng.preset("ULTRA")
 
 
 def test_engine_choices_keep_their_numbers():

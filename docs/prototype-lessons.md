@@ -119,3 +119,24 @@ children's start. Extrapolated to a full render (6152 frames):
   because Cycles' world light fills the shadow and the EEVEE pass leaves the world out
   ([decision 0036](decisions/0036-eevee-shadow-white-ground.md)). So switching engines
   makes the in-game shadow darker.
+
+## Quality presets and 2× (this repo)
+
+`scripts/bench_engines.py --engines CYCLES --workers 1 --units none:running:0-1
+--subdivide 6 --quality … --resolution …` in the same 4-core cloud container (no GPU), box
+rig with 122,904 faces, `bpy` 4.5. Seconds per render (mean of 6 after a warm-up), and the
+1-worker render of 44 frames (colour + shadow) with its extrapolation to a full render:
+
+| Preset, resolution | colour / shadow s | worker s per frame | full render | vs Fast 1× |
+|---|---|---|---|---|
+| Fast, 1× | 0.20 / 0.15 | 0.37 | ≈ 38 min | 1 |
+| Best, 1× | 0.26 / 0.40 | 0.67 | ≈ 69 min | 1.8× |
+| Fast, 2× | 0.53 / 0.43 | 0.97 | ≈ 100 min | 2.6× |
+| Best, 2× | 0.77 / 1.42 | 2.19 | ≈ 225 min | 5.9× |
+
+- 2× costs 2.6× here, in line with the prototype's ~3×.
+- Best's extra cost is mostly the shadow pass (16 samples on a catcher with 0 bounces).
+- Applied to the owner's 1.8 h for Fast 1× (Cycles CPU, 3 workers), Best would take about
+  3.3 h and 2× about 5 h. On a real avatar the fixed per-render cost is larger, so Best may
+  cost relatively less there; measuring it is needs-local. These numbers set the defaults
+  to Fast and 1× ([decision 0038](decisions/0038-quality-presets-and-resolution.md)).

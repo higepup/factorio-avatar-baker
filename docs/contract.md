@@ -38,6 +38,12 @@ standing avatar of `AVATAR_HEIGHT` and its shadow fit every box.
 ## Camera, sun, scale
 
 - `SPRITE_SCALE = 0.5`, so 64 px per tile; 1 tile = 1 m; avatars scaled to `AVATAR_HEIGHT = 1.6` m.
+- Resolution (`RESOLUTIONS = (1, 2)`, default 1): a factor on every pixel size. Crop boxes,
+  shifts and `project()` stay in 1× pixels; `Box.scaled(r)` / `Animation.box(layer, r)` give
+  a box in pixels of a render at `r`, `layer_layout(..., r)` its sheet layout,
+  `sprite_scale(r)` = 0.5 / r the Lua `scale` and `pixels_per_metre(r)` the camera's. So a
+  2× sprite covers the same tiles with twice the pixels; it changes the Lua, so the mod
+  version ([decision 0038](decisions/0038-quality-presets-and-resolution.md)).
 - Orthographic camera from the south at 45° elevation; image stretched vertically by
   `1/sin(elevation)` so ground tiles are square and heights are 64 px/m. `camera.project()`
   is the reference projection. *Unverified* against vanilla; doesn't affect the Lua.
@@ -65,6 +71,7 @@ from it. `layer_layout(tier, animation, layer)` sizes frames by the layer's crop
   `line_length` the largest divisor of `frames` that fits, so each direction starts a line.
 - A direction never spans two files. Several files: the fewest that fit, directions spread
   evenly, only the last file may be shorter.
-- With the current crop boxes every layer fits one file (largest: mech running_with_gun
-  main, 3520 × 7680). Larger boxes split automatically; tests cover a 40-direction split
+- With the current crop boxes every layer fits one file at 1× (largest: mech
+  running_with_gun main, 3520 × 7680). At 2× most shadow layers wrap, and the gun-run
+  layers (18 and 40 directions) and the mech mining layers split into 2–3 files. Larger boxes split automatically; tests cover a 40-direction split
   and a vanilla-mech-shaped wrap (11 per line, 5 files, `lines_per_file` 16).

@@ -6,6 +6,10 @@ this module decides nothing about them.
 
 ## Names
 
+Every function takes `resolution=1` (`contract.camera.RESOLUTIONS`): frames and sheets are
+sized by `layer_layout(..., resolution)`, so frames pack only at the resolution they were
+rendered at (a wrong size is a `SheetError`), and `check_sheets` checks one resolution.
+
 `sheet_paths(tier, animation, layer)` → `<tier>/<animation>-<layer>.png`, or for a split
 layer `<tier>/<animation>-<layer>-1.png`, `-2.png`, ... in `filenames` order. Relative to
 the mod's sheet folder (`mod.sheet_dir(mod_dir)`, i.e. `graphics/`); the Lua writer
@@ -46,6 +50,9 @@ layout there (heavy and power from `none`), else transparent stand-ins for the w
 `check_sheets` reads only PNG headers (`read_png_size`) and reports per file: missing,
 unreadable, size ≠ `layout.file_size(i)`, side over 8192 px, and stray `.png` files in a
 tier folder (e.g. `-3.png` left from a larger layout).
+Before the check, `build_sheets` runs `remove_other_resolutions`: it deletes the files
+another resolution names and this one doesn't (at 2× some layers split into `-1.png`, `-2.png`
+where 1× writes one file, and back), so switching resolution on a written mod passes the check.
 
 ## Speed
 

@@ -14,9 +14,12 @@ The camera stays framed on ``scene.full_box()`` and the render border is the lay
 box, cropped to the border, so every frame is exactly its crop-box size.
 
 Engine-specific settings live in an :class:`Engine` (``ENGINES``): Cycles (the default) and
-EEVEE. Cycles reads the shadow from its shadow catcher's alpha; EEVEE has no shadow catcher,
-so its shadow pass lights a plain white ground with the sun alone and reads alpha = 1 − the
-ground's linear brightness.
+EEVEE. Each engine has a :class:`Preset` per quality (``FAST``, the default, and ``BEST``):
+the samples of the two passes. The render resolution (``contract.camera.RESOLUTIONS``)
+scales the camera framing and every crop box; nothing else changes with it. Cycles reads the
+shadow from its shadow catcher's alpha; EEVEE has no shadow catcher, so its shadow pass
+lights a plain white ground with the sun alone and reads alpha = 1 − the ground's linear
+brightness.
 
 Pure helpers (heading maths, sample time, shadow conversion) have no bpy; the rest imports
 ``bpy`` inside functions so plain pytest can import this module.
@@ -25,6 +28,7 @@ Pure helpers (heading maths, sample time, shadow conversion) have no bpy; the re
 import math
 import os
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +41,7 @@ from ..contract.animations import (
     direction_angle,
     frame_path,
 )
+from ..contract.camera import DEFAULT_RESOLUTION, check_resolution
 from ..motion.sample import animation_sample_times
 from ..output.png import read_png, read_png_size, write_png
 from . import scene as render_scene
@@ -47,6 +52,30 @@ EEVEE = "EEVEE"
 #: Engine used when none is named, and the panel's default: Cycles (design/features/render.md,
 #: decided from #32's benchmark).
 DEFAULT_ENGINE = CYCLES
+
+#: Quality presets. Fast renders at the samples the prototype found indistinguishable from
+#: more (decision 0038); Best spends more samples on less noise (denoiser leftovers, the
+#: grainy Cycles catcher shadow).
+FAST = "FAST"
+BEST = "BEST"
+QUALITIES = (FAST, BEST)
+#: The quality used when none is named: speed sets the default (design/features/render.md).
+DEFAULT_QUALITY = FAST
+
+
+@dataclass(frozen=True)
+class Preset:
+    """Render settings of one quality for one engine."""
+
+    colour_samples: int
+    shadow_samples: int
+
+
+def check_quality(quality: str) -> str:
+    if quality not in QUALITIES:
+        raise KeyError(f"unknown quality {quality!r}; known: {', '.join(QUALITIES)}")
+    return quality
+
 
 #: Colour-management view: plain sRGB, so sprite colours are the material colours.
 VIEW_TRANSFORM = "Standard"
@@ -62,8 +91,9 @@ class PassError(RuntimeError):
 class Engine:
     """Engine settings for the two passes. Subclass per render engine.
 
-    ``colour(scene)`` and ``shadow(scene)`` are context managers: they set what the pass
-    needs and put the scene's own values back afterwards.
+    ``colour(scene, quality)`` and ``shadow(scene, quality)`` are context managers: they set
+    what the pass needs at that quality (:meth:`preset`) and put the scene's own values back
+    afterwards.
     """
 
     id = ""
@@ -72,6 +102,11 @@ class Engine:
     description = ""
     #: Blender's ``RenderSettings.engine`` ids to try, newest first.
     blender_ids = ()
+    #: Quality → :class:`Preset`.
+    PRESETS = {FAST: Preset(16, 4), BEST: Preset(64, 16)}
+
+    def preset(self, quality: str = DEFAULT_QUALITY) -> Preset:
+        return self.PRESETS[check_quality(quality)]
 
     def setup(self, scene):
         render = scene.render
@@ -84,11 +119,11 @@ class Engine:
         raise PassError(f"render engine {self.id} is not available")
 
     @contextmanager
-    def colour(self, scene):
+    def colour(self, scene, quality: str = DEFAULT_QUALITY):
         yield
 
     @contextmanager
-    def shadow(self, scene):
+    def shadow(self, scene, quality: str = DEFAULT_QUALITY):
         yield
 
     def shadow_alpha(self, rgba: np.ndarray) -> np.ndarray:
@@ -117,8 +152,8 @@ class Cycles(Engine):
     description = "Path tracing; the default. Runs on the CPU, or the GPU set in Blender's " \
         "preferences"
     blender_ids = ("CYCLES",)
-    COLOUR_SAMPLES = 16
-    SHADOW_SAMPLES = 4
+    PRESETS = {FAST: Preset(colour_samples=16, shadow_samples=4),
+               BEST: Preset(colour_samples=64, shadow_samples=16)}
     SHADOW_BOUNCES = 0
     DENOISER = "OPENIMAGEDENOISE"
 
@@ -130,9 +165,10 @@ class Cycles(Engine):
             pass  # a build without OIDN keeps its default denoiser
 
     @contextmanager
-    def colour(self, scene):
+    def colour(self, scene, quality: str = DEFAULT_QUALITY):
         catcher = render_scene.own_objects(scene).get(render_scene.SHADOW_CATCHER)
-        with _keep(scene.cycles, samples=self.COLOUR_SAMPLES, use_denoising=True):
+        samples = self.preset(quality).colour_samples
+        with _keep(scene.cycles, samples=samples, use_denoising=True):
             if catcher is None:
                 yield
             else:
@@ -140,12 +176,13 @@ class Cycles(Engine):
                     yield
 
     @contextmanager
-    def shadow(self, scene):
+    def shadow(self, scene, quality: str = DEFAULT_QUALITY):
         catcher = render_scene.own_objects(scene).get(render_scene.SHADOW_CATCHER)
         if catcher is None:
             raise PassError("no shadow catcher: run render.scene.build first")
         casters = [obj for obj in avatar_objects(scene) if obj.visible_camera]
-        with _keep(scene.cycles, samples=self.SHADOW_SAMPLES, use_denoising=False,
+        samples = self.preset(quality).shadow_samples
+        with _keep(scene.cycles, samples=samples, use_denoising=False,
                    max_bounces=self.SHADOW_BOUNCES), _keep(catcher, hide_render=False):
             for obj in casters:
                 obj.visible_camera = False
@@ -189,8 +226,8 @@ class Eevee(Engine):
     label = "EEVEE"
     description = "Real-time engine on the GPU. Colour frames come out brighter and shadows " \
         "darker than with Cycles"
-    COLOUR_SAMPLES = 16
-    SHADOW_SAMPLES = 4
+    PRESETS = {FAST: Preset(colour_samples=16, shadow_samples=4),
+               BEST: Preset(colour_samples=64, shadow_samples=16)}
     #: The plain white diffuse ground of the shadow pass (an own material of the scene).
     GROUND_MATERIAL = "Factorio Shadow Ground"
 
@@ -202,9 +239,10 @@ class Eevee(Engine):
         return (first, *[i for i in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE") if i != first])
 
     @contextmanager
-    def colour(self, scene):
+    def colour(self, scene, quality: str = DEFAULT_QUALITY):
         catcher = render_scene.own_objects(scene).get(render_scene.SHADOW_CATCHER)
-        with _keep(scene.eevee, taa_render_samples=self.COLOUR_SAMPLES):
+        samples = self.preset(quality).colour_samples
+        with _keep(scene.eevee, taa_render_samples=samples):
             if catcher is None:
                 yield
             else:
@@ -230,7 +268,7 @@ class Eevee(Engine):
         return mat
 
     @contextmanager
-    def shadow(self, scene):
+    def shadow(self, scene, quality: str = DEFAULT_QUALITY):
         own = render_scene.own_objects(scene)
         catcher, sun = own.get(render_scene.SHADOW_CATCHER), own.get(render_scene.SUN)
         if catcher is None or sun is None:
@@ -239,7 +277,8 @@ class Eevee(Engine):
         mesh = catcher.data
         old_materials = list(mesh.materials)
         casters = [obj for obj in avatar_objects(scene) if obj.visible_camera]
-        with _keep(scene.eevee, taa_render_samples=self.SHADOW_SAMPLES, use_raytracing=False), \
+        samples = self.preset(quality).shadow_samples
+        with _keep(scene.eevee, taa_render_samples=samples, use_raytracing=False), \
                 _keep(scene, world=None), _keep(catcher, hide_render=False), \
                 _keep(sun.data, energy=ground_sun_strength(sun_up)):
             mesh.materials.clear()
@@ -324,11 +363,13 @@ def avatar_objects(scene):
             if obj not in skip and not obj.hide_render and hasattr(obj, "visible_camera")]
 
 
-def setup(scene, engine_id: str = DEFAULT_ENGINE) -> Engine:
+def setup(scene, engine_id: str = DEFAULT_ENGINE,
+          resolution: int = DEFAULT_RESOLUTION) -> Engine:
     """Render settings shared by both passes: engine, material look (``render/toon.py``),
-    transparent film, 8-bit RGBA PNG, plain sRGB colour, camera framed on ``full_box()``.
-    Idempotent."""
+    transparent film, 8-bit RGBA PNG, plain sRGB colour, camera framed on ``full_box()`` at
+    ``resolution``. Idempotent."""
     eng = engine(engine_id)
+    resolution = check_resolution(resolution)
     if render_scene.CAMERA not in render_scene.own_objects(scene):
         raise PassError("no Factorio camera: run render.scene.build first")
     eng.setup(scene)
@@ -347,7 +388,7 @@ def setup(scene, engine_id: str = DEFAULT_ENGINE) -> Engine:
     view.exposure = 0.0
     view.gamma = 1.0
     view.use_curve_mapping = False
-    render_scene.frame_camera(scene, render_scene.full_box())
+    render_scene.frame_camera(scene, render_scene.full_box().scaled(resolution), resolution)
     return eng
 
 
@@ -397,25 +438,31 @@ def posed(scene, tier_id: str, animation_name: str, direction: int, frame: int):
         armature.matrix_world = base
 
 
-def render_layer(scene, layer: str, box, path, engine_id: str = DEFAULT_ENGINE) -> Path:
-    """Render the posed scene's ``layer`` (``MAIN`` or ``SHADOW``) inside crop ``box`` to
-    ``path`` at exactly ``box``'s size. Call :func:`setup` first. Written via a ``.tmp``
-    file, so an interrupted render never leaves a half-written frame under the real name."""
+def render_layer(scene, layer: str, box, path, engine_id: str = DEFAULT_ENGINE,
+                 quality: str = DEFAULT_QUALITY, resolution: int = DEFAULT_RESOLUTION) -> Path:
+    """Render the posed scene's ``layer`` (``MAIN`` or ``SHADOW``) inside crop ``box`` (the
+    contract's 1× box) to ``path`` at exactly ``box.scaled(resolution)``'s size, with the
+    engine's ``quality`` preset. Call :func:`setup` with the same engine and resolution
+    first. Written via a ``.tmp`` file, so an interrupted render never leaves a half-written
+    frame under the real name."""
     import bpy
 
     eng = engine(engine_id)
+    check_quality(quality)
+    resolution = check_resolution(resolution)
+    box = box.scaled(resolution)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     render = scene.render
-    render_scene.set_border(scene, box)
+    render_scene.set_border(scene, box, render_scene.full_box().scaled(resolution))
     render.use_crop_to_border = True
     render.filepath = str(tmp)
     passes = {MAIN: eng.colour, SHADOW: eng.shadow}
     if layer not in passes:
         raise KeyError(f"unknown layer {layer!r}")
     try:
-        with passes[layer](scene):
+        with passes[layer](scene, quality):
             bpy.ops.render.render(write_still=True, scene=scene.name)
         size = read_png_size(tmp)
         if size != (box.width, box.height):
@@ -431,15 +478,17 @@ def render_layer(scene, layer: str, box, path, engine_id: str = DEFAULT_ENGINE) 
 
 
 def render_frame(scene, frame_dir, tier_id: str, animation_name: str, direction: int,
-                 frame: int, engine_id: str = DEFAULT_ENGINE) -> dict:
+                 frame: int, engine_id: str = DEFAULT_ENGINE, quality: str = DEFAULT_QUALITY,
+                 resolution: int = DEFAULT_RESOLUTION) -> dict:
     """Render every layer of one frame into ``frame_dir`` (at ``frame_path`` names).
     Returns ``{layer: path}``. The scene needs ``render.scene.build`` and a mapped
     armature (``Scene.factorio_avatar_baker_armature``)."""
     anim = animation(tier_id, animation_name)
-    setup(scene, engine_id)
+    setup(scene, engine_id, resolution)
     written = {}
     with posed(scene, tier_id, animation_name, direction, frame):
         for layer in anim.layers:
             path = Path(frame_dir) / frame_path(tier_id, animation_name, direction, frame, layer)
-            written[layer] = render_layer(scene, layer, anim.boxes[layer], path, engine_id)
+            written[layer] = render_layer(scene, layer, anim.boxes[layer], path, engine_id,
+                                          quality, resolution)
     return written

@@ -6,6 +6,10 @@ each exactly its layer's crop-box size. Sheets go to a sheet folder under
 :func:`sheet_paths` names, placed by ``contract.layout.layer_layout``. Nothing here decides
 a size or a position: the contract does (docs/decisions/0003-fixed-lua-contract.md).
 
+Every function takes the render ``resolution`` (``contract.camera.RESOLUTIONS``, default
+1×): it sizes frames and sheets (a 2× frame is its crop box scaled by 2), so frames
+rendered at one resolution only pack at that resolution.
+
 A tier is *rendered* when every one of its frame files exists. Unrendered tiers still get
 every sheet the Lua names: a byte copy of the source tier's sheets when the two tiers have
 the same layouts (heavy and power borrow from ``none``), else transparent stand-ins.
@@ -17,6 +21,7 @@ from pathlib import Path, PurePosixPath
 import numpy as np
 
 from ..contract.animations import SHADOW, TIERS, frame_path, iter_frames, tier
+from ..contract.camera import DEFAULT_RESOLUTION, RESOLUTIONS
 from ..contract.layout import MAX_SHEET_PX, SheetLayout, layer_layout
 from .png import blank_png, encode_png, read_png, read_png_size
 
@@ -34,6 +39,7 @@ __all__ = [
     "pack_frames",
     "pack_layer",
     "pack_tier",
+    "remove_other_resolutions",
     "sheet_paths",
     "verify_sheets",
 ]
@@ -59,13 +65,14 @@ class SheetError(ValueError):
 # --- names -------------------------------------------------------------------------------
 
 
-def sheet_paths(tier_id: str, animation_name: str, layer: str) -> tuple[PurePosixPath, ...]:
+def sheet_paths(tier_id: str, animation_name: str, layer: str,
+                resolution: int = DEFAULT_RESOLUTION) -> tuple[PurePosixPath, ...]:
     """Relative paths of a layer's sheet files, in ``filenames`` order.
 
     ``<tier>/<animation>-<layer>.png``; a split layer numbers its files from 1:
     ``<tier>/<animation>-<layer>-1.png``, ``-2.png``, ... Join to the mod's sheet folder.
     """
-    lay = layer_layout(tier_id, animation_name, layer)
+    lay = layer_layout(tier_id, animation_name, layer, resolution)
     stem = f"{animation_name}-{layer}"
     if not lay.split:
         return (PurePosixPath(tier_id, f"{stem}.png"),)
@@ -152,7 +159,8 @@ def pack_frames(lay: SheetLayout, read_frame, clean=None) -> list[np.ndarray]:
     return sheets
 
 
-def pack_layer(frame_dir, sheet_dir, tier_id: str, animation_name: str, layer: str) -> list[Path]:
+def pack_layer(frame_dir, sheet_dir, tier_id: str, animation_name: str, layer: str,
+               resolution: int = DEFAULT_RESOLUTION) -> list[Path]:
     """Pack one layer's frame files into its sheet files; returns the files written.
 
     Every frame must exist and be exactly the layer's crop-box size. Shadow frames are
@@ -169,27 +177,29 @@ def pack_layer(frame_dir, sheet_dir, tier_id: str, animation_name: str, layer: s
         except ValueError as exc:
             raise SheetError(f"frame {rel}: {exc}") from exc
 
-    lay = layer_layout(tier_id, animation_name, layer)
+    lay = layer_layout(tier_id, animation_name, layer, resolution)
     try:
         sheets = pack_frames(lay, read_frame, clean_shadow if layer == SHADOW else None)
     except SheetError as exc:
         raise SheetError(f"{tier_id}/{animation_name}/{layer}: {exc}") from exc
     written = []
-    for rel, pixels in zip(sheet_paths(tier_id, animation_name, layer), sheets, strict=True):
+    for rel, pixels in zip(sheet_paths(tier_id, animation_name, layer, resolution), sheets,
+                           strict=True):
         path = Path(sheet_dir) / rel
         _write_atomic(path, encode_png(pixels))
         written.append(path)
     return written
 
 
-def pack_tier(frame_dir, sheet_dir, tier_id: str, progress=None) -> list[Path]:
+def pack_tier(frame_dir, sheet_dir, tier_id: str, progress=None,
+              resolution: int = DEFAULT_RESOLUTION) -> list[Path]:
     """Pack every layer of a rendered tier. ``progress(path)`` is called per sheet written."""
     missing = missing_frames(frame_dir, tier_id)
     if missing:
         raise SheetError(f"tier {tier_id!r} misses {len(missing)} frames, first {missing[0]}")
     written = []
     for anim_name, layer in _layers(tier_id):
-        for path in pack_layer(frame_dir, sheet_dir, tier_id, anim_name, layer):
+        for path in pack_layer(frame_dir, sheet_dir, tier_id, anim_name, layer, resolution):
             written.append(path)
             if progress:
                 progress(path)
@@ -199,17 +209,19 @@ def pack_tier(frame_dir, sheet_dir, tier_id: str, progress=None) -> list[Path]:
 # --- unrendered tiers --------------------------------------------------------------------
 
 
-def _same_layouts(tier_id: str, source_id: str) -> bool:
+def _same_layouts(tier_id: str, source_id: str, resolution: int = DEFAULT_RESOLUTION) -> bool:
     """True if ``source_id`` has every layer of ``tier_id`` with an identical layout."""
     source_layers = set(_layers(source_id))
     return all(
         (anim, layer) in source_layers
-        and layer_layout(tier_id, anim, layer) == layer_layout(source_id, anim, layer)
+        and layer_layout(tier_id, anim, layer, resolution)
+        == layer_layout(source_id, anim, layer, resolution)
         for anim, layer in _layers(tier_id)
     )
 
 
-def fill_tier(sheet_dir, tier_id: str, source_id: str | None = DEFAULT_SOURCE_TIER) -> str:
+def fill_tier(sheet_dir, tier_id: str, source_id: str | None = DEFAULT_SOURCE_TIER,
+              resolution: int = DEFAULT_RESOLUTION) -> str:
     """Give an unrendered tier every sheet: copies of ``source_id``'s or transparent ones.
 
     Copies only when the source tier has the same layouts for all of this tier's layers
@@ -220,19 +232,20 @@ def fill_tier(sheet_dir, tier_id: str, source_id: str | None = DEFAULT_SOURCE_TI
     copy = (
         source_id is not None
         and source_id != tier_id
-        and _same_layouts(tier_id, source_id)
+        and _same_layouts(tier_id, source_id, resolution)
         and all(
             (root / rel).is_file()
             for anim, layer in _layers(tier_id)
-            for rel in sheet_paths(source_id, anim, layer)
+            for rel in sheet_paths(source_id, anim, layer, resolution)
         )
     )
     blanks: dict[tuple[int, int], bytes] = {}
     for anim, layer in _layers(tier_id):
-        lay = layer_layout(tier_id, anim, layer)
-        targets = sheet_paths(tier_id, anim, layer)
+        lay = layer_layout(tier_id, anim, layer, resolution)
+        targets = sheet_paths(tier_id, anim, layer, resolution)
         if copy:
-            for src, dst in zip(sheet_paths(source_id, anim, layer), targets, strict=True):
+            for src, dst in zip(sheet_paths(source_id, anim, layer, resolution), targets,
+                                strict=True):
                 _write_atomic(root / dst, (root / src).read_bytes())
         else:
             for index, dst in enumerate(targets):
@@ -244,7 +257,8 @@ def fill_tier(sheet_dir, tier_id: str, source_id: str | None = DEFAULT_SOURCE_TI
 
 
 def build_sheets(
-    frame_dir, sheet_dir, source_id: str | None = DEFAULT_SOURCE_TIER, progress=None
+    frame_dir, sheet_dir, source_id: str | None = DEFAULT_SOURCE_TIER, progress=None,
+    resolution: int = DEFAULT_RESOLUTION,
 ) -> dict[str, str]:
     """Sheets for all tiers: pack rendered ones, then fill the rest; then check sizes.
 
@@ -267,19 +281,41 @@ def build_sheets(
             )
     status = {}
     for tier_id in rendered:
-        pack_tier(frame_dir, sheet_dir, tier_id, progress)
+        pack_tier(frame_dir, sheet_dir, tier_id, progress, resolution)
         status[tier_id] = RENDERED
     for tier_id in unrendered:
         source = source_id if status.get(source_id) == RENDERED else None
-        status[tier_id] = fill_tier(sheet_dir, tier_id, source)
-    verify_sheets(sheet_dir)
+        status[tier_id] = fill_tier(sheet_dir, tier_id, source, resolution)
+    remove_other_resolutions(sheet_dir, resolution)
+    verify_sheets(sheet_dir, resolution=resolution)
     return status
+
+
+def remove_other_resolutions(sheet_dir, resolution: int = DEFAULT_RESOLUTION) -> list[Path]:
+    """Delete the sheets another resolution names but ``resolution`` does not (a split layer
+    has ``-1.png``, ``-2.png`` at 2× where 1× has one unnumbered file), so a mod written at
+    one resolution and then the other passes :func:`check_sheets`. Other stray files are
+    left for the checker to report. Returns the files deleted."""
+    root = Path(sheet_dir)
+    removed = []
+    for t in TIERS:
+        for anim, layer in _layers(t.id):
+            keep = set(sheet_paths(t.id, anim, layer, resolution))
+            for other in RESOLUTIONS:
+                if other == resolution:
+                    continue
+                for rel in sheet_paths(t.id, anim, layer, other):
+                    path = root / rel
+                    if rel not in keep and path.is_file():
+                        path.unlink()
+                        removed.append(path)
+    return removed
 
 
 # --- checker -----------------------------------------------------------------------------
 
 
-def check_sheets(sheet_dir, tier_ids=None) -> list[str]:
+def check_sheets(sheet_dir, tier_ids=None, resolution: int = DEFAULT_RESOLUTION) -> list[str]:
     """Compare every sheet's size with the layout. Returns problems; empty means all good.
 
     Reports missing sheets, wrong sizes, sides over ``MAX_SHEET_PX``, unreadable files and
@@ -292,8 +328,8 @@ def check_sheets(sheet_dir, tier_ids=None) -> list[str]:
     for tier_id in ids:
         expected = set()
         for anim, layer in _layers(tier_id):
-            lay = layer_layout(tier_id, anim, layer)
-            for index, rel in enumerate(sheet_paths(tier_id, anim, layer)):
+            lay = layer_layout(tier_id, anim, layer, resolution)
+            for index, rel in enumerate(sheet_paths(tier_id, anim, layer, resolution)):
                 expected.add(rel.name)
                 path = root / rel
                 if not path.is_file():
@@ -317,8 +353,8 @@ def check_sheets(sheet_dir, tier_ids=None) -> list[str]:
     return problems
 
 
-def verify_sheets(sheet_dir, tier_ids=None) -> None:
+def verify_sheets(sheet_dir, tier_ids=None, resolution: int = DEFAULT_RESOLUTION) -> None:
     """Raise :class:`SheetError` listing every problem :func:`check_sheets` finds."""
-    problems = check_sheets(sheet_dir, tier_ids)
+    problems = check_sheets(sheet_dir, tier_ids, resolution)
     if problems:
         raise SheetError("sheet check failed:\n  " + "\n  ".join(problems))

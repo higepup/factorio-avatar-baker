@@ -6,12 +6,15 @@ mod's `graphics/` folder; the Lua names exactly the files `sheet_paths` gives.
 
 ## Inputs
 
-`ModSpec(name, skin_id, title, character_name, version="1.0.0", author="", description="")`,
+`ModSpec(name, skin_id, title, character_name, version="1.0.0", author="", description="",
+resolution=1)`,
 validated on creation (`ModError`):
 
 - `name`: mod name, 4–49 of `A-Z a-z 0-9 - _` (portal rule).
 - `skin_id`: 1–64 of `a-z 0-9 - _`, not starting with `-`/`_`; not `engineer` (skins-factored's own).
 - `version`: `major.minor.patch`. `title`, `character_name`: not blank.
+- `resolution`: 1 or 2 (`contract.camera.RESOLUTIONS`); the render resolution of the frames
+  ([decision 0038](decisions/0038-quality-presets-and-resolution.md)).
 
 The panel derives them from one character name ([ui.md](ui.md#render)); `version` is only the
 start value of a new folder ([below](#version)).
@@ -30,7 +33,9 @@ start value of a new folder ([below](#version)).
 
 Each layer table: `filename` (or `filenames` + `lines_per_file` when the layout splits),
 `width`, `height`, `frame_count`, `direction_count`, `line_length`, `animation_speed`,
-`shift` (crop-box centre / 64), `scale = 0.5`, and `draw_as_shadow = true` on shadow layers.
+`shift` (crop-box centre / 64, from the 1× box), `scale` (`sprite_scale(resolution)`: 0.5 at
+1×, 0.25 at 2×), and `draw_as_shadow = true` on shadow layers. At 2× `width`, `height` and the
+layout come from the box scaled by 2 (more files where a layer no longer fits 8192 px).
 Every field comes from `contract/` ([contract.md](contract.md)). The schema check errors
 unless `skins_factored.schema_version == 2`.
 
@@ -61,7 +66,7 @@ still there when our `data.lua` runs.
 ## Byte-stable Lua
 
 [Decision 0020](decisions/0020-generated-lua-text.md). The Lua depends only on the contract
-plus `name` and `skin_id`; titles, version, author, description and the PNGs on disk never
+plus `name`, `skin_id` and `resolution`; titles, version, author, description and the PNGs on disk never
 change it. Fixed key order, `repr` floats, UTF-8 with `\n` on every platform, atomic writes.
 `tests/fixtures/mod_lua/` is the snapshot: `tests/test_mod.py` fails on any Lua change. After a
 deliberate contract change (which bumps the mod version, decision 0003) refresh it with
@@ -75,7 +80,8 @@ existing folder ([decision 0003](decisions/0003-fixed-lua-contract.md), [0024](d
 - no readable `info.json` with the same `name` → `spec.version` (`1.0.0`), `previous = None`;
 - every Lua file on disk byte-identical to what the spec gives → the folder's version is
   kept: re-renders, titles, author and description never change it;
-- any Lua file differs or is missing (a contract change, a new skin id, a hand edit) → the
+- any Lua file differs or is missing (a contract change, a new skin id, another resolution,
+  a hand edit) → the
   minor version goes up (`1.4.2` → `1.5.0`) and `previous` is the old one, so the panel can
   say every player needs the new version.
 
@@ -83,7 +89,8 @@ existing folder ([decision 0003](decisions/0003-fixed-lua-contract.md), [0024](d
 
 `export_mod(frame_dir, mod_dir, spec, progress=None) -> Export(mod_dir, spec, tiers,
 previous_version)`: picks the version, packs every tier (`sheets.build_sheets`, which raises
-`SheetError` on a partly rendered tier before writing anything), then `write_mod`. Packing
+`SheetError` on a partly rendered tier before writing anything, or on frames of another
+resolution than `spec.resolution`), then `write_mod`. Packing
 first means the Lua is only written once every sheet passed `check_sheets`. `progress(path)`
 is called per sheet. No bpy: the panel runs it in a thread.
 

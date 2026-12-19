@@ -17,6 +17,8 @@ have its render scene built and the armature mapped. Options:
   --units none:running:0-2 tier:animation:directions of the worker render
   --subdivide 0            test rig only: subdivision levels on its boxes (6 ≈ 120k faces,
                            an avatar's polycount without its textures)
+  --quality FAST           quality preset of render/passes.py (FAST or BEST)
+  --resolution 1           render resolution (1 or 2)
   --out <dir>              where frames go (default: a new temp folder)
 
 Prints a Markdown table and one JSON line starting with ``BENCH``. The Cycles device is the
@@ -60,6 +62,8 @@ def options():
     parser.add_argument("--workers", default="1,2,3")
     parser.add_argument("--units", default="none:running:0-2")
     parser.add_argument("--subdivide", type=int, default=0)
+    parser.add_argument("--quality", default="FAST", choices=("FAST", "BEST"))
+    parser.add_argument("--resolution", type=int, default=1, choices=(1, 2))
     parser.add_argument("--out", default="")
     return parser.parse_args(argv)
 
@@ -79,13 +83,13 @@ def gpu_name():
         return f"unavailable ({error})"
 
 
-def time_layers(scene, engine_id, frames, out):
+def time_layers(scene, engine_id, frames, out, quality="FAST", resolution=1):
     """Seconds per render of each layer: running, direction 1, frames 0..n (1 warm-up)."""
     from factorio_avatar_baker.contract.animations import animation, frame_path
     from factorio_avatar_baker.render import passes
 
     anim = animation("none", "running")
-    passes.setup(scene, engine_id)
+    passes.setup(scene, engine_id, resolution)
     times = {layer: [] for layer in anim.layers}
     pose_times = []
     for frame in range(frames + 1):
@@ -95,7 +99,8 @@ def time_layers(scene, engine_id, frames, out):
             for layer in anim.layers:
                 path = Path(out) / engine_id / frame_path("none", "running", 1, frame, layer)
                 begin = time.perf_counter()
-                passes.render_layer(scene, layer, anim.boxes[layer], path, engine_id)
+                passes.render_layer(scene, layer, anim.boxes[layer], path, engine_id,
+                                    quality, resolution)
                 if frame:  # frame 0 is the warm-up (shader compile, BVH, kernels)
                     times[layer].append(time.perf_counter() - begin)
         if frame:
@@ -114,7 +119,7 @@ def worker_command(blend):
     return lambda index, job: [sys.executable, child, blend, "--", PACKAGE, job, str(index)]
 
 
-def time_workers(scene, engine_id, counts, units, blend, out):
+def time_workers(scene, engine_id, counts, units, blend, out, quality="FAST", resolution=1):
     from factorio_avatar_baker.render import workers
 
     frames = sum(u.frames() for u in units)
@@ -124,7 +129,8 @@ def time_workers(scene, engine_id, counts, units, blend, out):
         shutil.rmtree(frame_dir, ignore_errors=True)
         start = time.perf_counter()
         job = workers.start_render(frame_dir, units, count, "bench", scene=scene.name,
-                                   engine_id=engine_id, command=worker_command(blend))
+                                   engine_id=engine_id, command=worker_command(blend),
+                                   quality=quality, resolution=resolution)
         progress = job.wait(timeout=6 * 3600, interval=0.5)
         wall = time.perf_counter() - start
         if progress["state"] != workers.DONE:
@@ -177,19 +183,23 @@ def main():
 
     report = {"blender": bpy.app.version_string, "platform": platform.platform(),
               "cpu_count": os.cpu_count(), "subject": subject,
-              "units": args.units, "full_frames": full_frames, "full_renders": full_renders,
+              "units": args.units, "quality": args.quality, "resolution": args.resolution,
+              "full_frames": full_frames, "full_renders": full_renders,
               "engines": {}}
     for engine_id in engines:
-        layers = time_layers(scene, engine_id, args.frames, out)
+        layers = time_layers(scene, engine_id, args.frames, out, args.quality,
+                             args.resolution)
         if engine_id != "CYCLES":
             report["gpu"] = gpu_name()  # EEVEE made a GPU context
         report["engines"][engine_id] = {
             "layers": layers,
-            "workers": time_workers(scene, engine_id, counts, units, blend, out),
+            "workers": time_workers(scene, engine_id, counts, units, blend, out,
+                                    args.quality, args.resolution),
         }
 
     print(f"\nBlender {report['blender']}, {report['platform']}, {report['cpu_count']} CPUs, "
-          f"GPU context: {report.get('gpu', 'none (Cycles only)')}; {subject}")
+          f"GPU context: {report.get('gpu', 'none (Cycles only)')}; {subject}; "
+          f"{args.quality}, {args.resolution}×")
     print("\n| Engine | colour s | shadow s | pose s |")
     print("|---|---|---|---|")
     for engine_id, data in report["engines"].items():

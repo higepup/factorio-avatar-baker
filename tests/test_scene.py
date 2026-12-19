@@ -49,6 +49,24 @@ def test_camera_frame_matches_contract_projection(box):
         assert got == pytest.approx(cam.project(*point), abs=1e-9), point
 
 
+@pytest.mark.parametrize("box", [scene.full_box(), *sorted(set(ALL_BOXES), key=repr)], ids=repr)
+def test_camera_frame_at_2x(box):
+    """A 2× box frames the same metres with twice the pixels; the projection, in 2× pixels,
+    is the contract's times 2, and the border of a crop box is the same fraction."""
+    one, two = scene.camera_frame(box), scene.camera_frame(box.scaled(2), 2)
+    assert (two.resolution_x, two.resolution_y) == (2 * box.width, 2 * box.height)
+    assert two.ortho_scale == pytest.approx(one.ortho_scale)
+    assert (two.shift_x, two.shift_y) == pytest.approx((one.shift_x, one.shift_y))
+    for point in [(0, 0, 0), (0, 0, 1.6), (0.4, -0.2, 1.1)]:
+        x, y = cam.project(*point)
+        got = project_with_frame(two, box.scaled(2), point)
+        assert got == pytest.approx((2 * x, 2 * y), abs=1e-9), point
+    full = scene.full_box()
+    if box != full:
+        assert scene.crop_border(full.scaled(2), box.scaled(2)) == pytest.approx(
+            scene.crop_border(full, box))
+
+
 def test_anchor_pixel():
     box = animations.animation("none", "idle").boxes[animations.MAIN]
     frame = scene.camera_frame(box)

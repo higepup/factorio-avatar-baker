@@ -11,11 +11,12 @@ the rest imports `bpy` inside functions.
 
 | Function | Does |
 |---|---|
-| `render_frame(scene, frame_dir, tier, animation, direction, frame, engine_id="CYCLES")` | `setup`, `posed`, then `render_layer` for each of the animation's layers; returns `{layer: path}` |
-| `setup(scene, engine_id)` | Engine, material look (`toon.sync`, [toon.md](toon.md)), transparent film, 8-bit RGBA PNG, no file extension added, `Standard` view (no look, exposure 0, gamma 1, no curves), no dither, camera framed on `full_box()`. Idempotent; stays set |
+| `render_frame(scene, frame_dir, tier, animation, direction, frame, engine_id="CYCLES", quality="FAST", resolution=1)` | `setup`, `posed`, then `render_layer` for each of the animation's layers; returns `{layer: path}` |
+| `setup(scene, engine_id, resolution=1)` | Engine, material look (`toon.sync`, [toon.md](toon.md)), transparent film, 8-bit RGBA PNG, no file extension added, `Standard` view (no look, exposure 0, gamma 1, no curves), no dither, camera framed on `full_box()` at `resolution`. Idempotent; stays set |
 | `posed(scene, tier, animation, direction, frame)` | Context manager: look, prop, file's pose, action, time, heading (below); the armature's transform is put back on exit |
-| `render_layer(scene, layer, box, path, engine_id)` | Border = `box`, cropped to the border; renders to `<path>.tmp`, checks the size is exactly the box, then renames |
+| `render_layer(scene, layer, box, path, engine_id, quality="FAST", resolution=1)` | `box` is the contract's 1× box; border = `box.scaled(resolution)`, cropped to the border; the engine's `quality` preset; renders to `<path>.tmp`, checks the size is exactly the scaled box, then renames. Call `setup` with the same resolution first |
 | `avatar_objects(scene)` | What renders as the avatar: every render-visible object but the scene's own camera, sun and catcher (props included); the shadow pass and the fit check ([fit.md](fit.md)) use it |
+| `Preset`, `FAST`, `BEST`, `QUALITIES`, `DEFAULT_QUALITY`, `check_quality` | Quality presets (below) |
 | `heading_deg`, `turn_z`, `frame_time`, `shadow_frame`, `engine`, `engine_choices`, `eevee_blender_id`, `srgb_to_linear`, `ground_sun_strength` | Pure helpers, tested without Blender |
 
 Needs `render.scene.build(scene)` and the scene's armature with a bone map (`PassError`
@@ -48,8 +49,8 @@ again).
 
 | Layer | Settings | Output |
 |---|---|---|
-| `main` (colour) | 16 samples, denoise (OpenImageDenoise when the build has it), the scene's own bounces; shadow catcher `hide_render` | RGBA as Blender writes it (straight alpha) |
-| `shadow` | 4 samples, 0 bounces, no denoise; catcher shown; every rendered avatar object (props included) `visible_camera = False`, so it still casts shadows | Read back, written black with alpha = catcher alpha |
+| `main` (colour) | preset's colour samples (Fast 16, Best 64), denoise (OpenImageDenoise when the build has it), the scene's own bounces; shadow catcher `hide_render` | RGBA as Blender writes it (straight alpha) |
+| `shadow` | preset's shadow samples (Fast 4, Best 16), 0 bounces, no denoise; catcher shown; every rendered avatar object (props included) `visible_camera = False`, so it still casts shadows | Read back, written black with alpha = catcher alpha |
 
 Shadow frames are not cleaned here (`output/sheets.clean_shadow` does that when packing,
 [sheets.md](sheets.md#shadow-frames)). Each pass restores the values it changed (samples,
@@ -62,8 +63,8 @@ denoise, bounces, catcher visibility, camera visibility).
 
 | Layer | Settings | Output |
 |---|---|---|
-| `main` | 16 samples (`taa_render_samples`); catcher `hide_render` | RGBA as written |
-| `shadow` | 4 samples, no raytracing; `scene.world = None` (sun only); catcher shown with the own material "Factorio Shadow Ground" (white Diffuse BSDF, no specular) in place of its own; sun strength `ground_sun_strength(sin elevation)` = π / sin(e), so open ground is linear 1.0; avatar objects `visible_camera = False` | alpha = (1 − linear brightness) × film alpha, written black like Cycles |
+| `main` | preset's colour samples (`taa_render_samples`; Fast 16, Best 64); catcher `hide_render` | RGBA as written |
+| `shadow` | preset's shadow samples (Fast 4, Best 16), no raytracing; `scene.world = None` (sun only); catcher shown with the own material "Factorio Shadow Ground" (white Diffuse BSDF, no specular) in place of its own; sun strength `ground_sun_strength(sin elevation)` = π / sin(e), so open ground is linear 1.0; avatar objects `visible_camera = False` | alpha = (1 − linear brightness) × film alpha, written black like Cycles |
 
 The brightness is sRGB-decoded first (the `Standard` view encodes it), so alpha is linear like
 the Cycles catcher's: a ground at half light gives alpha 128 in both. Pixels off the plane
@@ -87,6 +88,29 @@ back does too (the stamp keeps one key per direction). It is not in the source t
 render copy's key: the copy is reused. The panel's setting: [ui.md](ui.md#render).
 Timings: [prototype-lessons.md](prototype-lessons.md#eevee-vs-cycles-this-repo).
 
+## Quality presets
+
+`Engine.PRESETS` maps a quality to a `Preset(colour_samples, shadow_samples)`; `colour(scene,
+quality)` and `shadow(scene, quality)` apply it. Why these values: [decision 0038](decisions/0038-quality-presets-and-resolution.md).
+
+| Quality | Cycles colour / shadow | EEVEE colour / shadow |
+|---|---|---|
+| `FAST` (default) | 16 / 4 | 16 / 4 |
+| `BEST` | 64 / 16 | 64 / 16 |
+
+Fast is exactly what every render used before presets, so its stamps are unchanged
+([workers.md](workers.md#stamps-stale-frames)). Nothing but samples differs: bounces, denoise
+and raytracing are the same at both qualities.
+
+## Resolution
+
+`resolution` (`contract.camera.RESOLUTIONS`, 1 or 2) multiplies every pixel size: `setup`
+frames the camera on `full_box().scaled(resolution)` with `pixels_per_metre(resolution)`
+(same ortho scale and shifts, twice the render size), and `render_layer` renders
+`box.scaled(resolution)`. The border fractions are the same at both resolutions. A 2× frame,
+averaged over 2×2 blocks, matches the 1× frame's alpha (`passes_check.py`: mean difference
+under 2 of 255 on the test rig).
+
 ## Size
 
 The camera stays framed on `full_box()`; `set_border` + `use_crop_to_border = True` gives
@@ -98,7 +122,7 @@ Speed and look of both engines on a real avatar and a desktop GPU:
 the EEVEE umbra is fully opaque where the Cycles one is ~64 % (world fill light).
 *Unverified:* the flipped shadow and heading in Factorio, EEVEE on a Linux GPU.
 
-Checks: `tests/blender/passes_check.py` (Cycles, renders frames), `eevee_check.py` (EEVEE,
+Checks: `tests/blender/passes_check.py` (Cycles, renders frames, and one at 2× Best), `eevee_check.py` (EEVEE,
 prints SKIPPED without libEGL on Linux; also compares with a Cycles shadow),
 `engine_check.py` (real worker children render mech idle_with_gun_in_air with each engine:
 every frame at its box size, the packed sheets of both engines the same files and sizes,

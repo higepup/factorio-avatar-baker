@@ -125,6 +125,18 @@ def main():
         box = anim.boxes[path.parent.name]
         assert read_png_size(path) == (box.width, box.height), path
     assert not workers.render_running(frames)
+
+    # The children render at the job's resolution and quality: 2× Best, one direction.
+    frames2 = folder / "frames_2x"
+    job = workers.start_render(frames2, units[:1], 1, source, scene=scene.name,
+                               command=command, quality="BEST", resolution=2)
+    progress = job.wait(timeout=600, interval=0.2)
+    assert progress["state"] == workers.DONE, progress
+    rendered2 = list(frames2.glob("mech/**/*.png"))
+    assert len(rendered2) == 2 * units[0].frames(), len(rendered2)
+    for path in rendered2:
+        box = anim.boxes[path.parent.name]
+        assert read_png_size(path) == (2 * box.width, 2 * box.height), path
     print("ALL CHECKS PASSED")
 
 
