@@ -28,7 +28,10 @@ A specific wait between two issues uses GitHub's "blocked by" link plus `status:
 2. Branch `issue-<n>-short-name` from `main`.
 3. Implement. Domain or external-API unknowns → `researcher` subagent.
 4. `docs-keeper` subagent, then `reviewer` subagent; fix what the reviewer finds.
-5. PR with `Closes #<n>` (template in `.github/`). Don't merge until the owner says so.
+5. PR with `Closes #<n>` (template in `.github/`), opened from the owner's machine with
+   `gh pr create`, never through an app (an app's badge shows next to the owner's name and
+   can't be removed). Write the text clean the first time: edits keep old revisions visible.
+   Don't merge until the owner says so.
 
 ## Merging: locally, never on GitHub
 
@@ -67,5 +70,8 @@ start (a session-start hook in the local agent config; it only acts on Linux),
 sets the neutral commit identity and installs the toolchain. Cloud has no access to
 Blender with a screen, Factorio, or private avatar files, so verify with automated tests there; live checks happen locally, tracked
 by `needs-local`.
+Cloud sessions push their branch and stop: no PRs, comments or issue edits on GitHub, since
+everything they create there carries the agent service's app badge. They end with a summary
+(PR title, `Closes #n`, changes, checks, `needs-local` items); the local session opens the PR.
 Cloud sessions must not commit local agent files (instructions, agent config): the identity
 check only catches them where `.git/info/exclude` lists them, which is the owner's machine.

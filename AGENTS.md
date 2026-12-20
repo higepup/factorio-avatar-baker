@@ -37,7 +37,8 @@ and to other repos by public URL. Commit as `factorio-avatar-baker <dev@factorio
 ## Commits and PRs
 
 No AI attribution: no `Co-Authored-By` trailer for an AI, no "Generated with ..." line in PRs, and no
-branch named after a tool. Branches are `issue-<n>-short-name`.
+branch named after a tool. Branches are `issue-<n>-short-name`. Write PR and issue text clean the first
+time: GitHub keeps every earlier revision of an edited text visible.
 
 ## Cloud sessions
 
@@ -47,10 +48,14 @@ The local agent config (subagents, setup hook) is not in the repo, so a cloud se
 2. No project subagents: do research and the pre-PR review yourself, following
    `docs/workflow.md`.
 3. Checks that need Blender's UI, Factorio or the owner's avatar files are `needs-local`:
-   list them in the PR for the owner instead of claiming them done. Headless Blender 4.5
+   list them in your summary for the owner instead of claiming them done. Headless Blender 4.5
    may be installed for tests if the issue needs it.
 4. Before pushing, search the diff and commit messages for personal names, usernames and
    local paths (Windows drive paths, home folders).
+5. Push the branch and stop. Don't open a PR, comment, or create or edit issues on GitHub:
+   whatever a cloud session makes there shows the agent service's app badge next to the owner's
+   name. End with a summary instead (PR title, `Closes #n`, what changed, checks run,
+   `needs-local` items); the local session opens the PR from it with `gh`.
 
 ## Code layout
 
